@@ -12,7 +12,7 @@ export interface PickupDates {
 export type PickupState = { status: 'idle' } | { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: PickupDates }
 
 /** Pickup slots on offer at a location right now (worked out by the API in the location's time zone). */
-export function usePickupDates(locationId: string | null): PickupState {
+export function usePickupDates(locationId: string | null, refresh = 0): PickupState {
   const [state, setState] = useState<PickupState>({ status: 'idle' })
   useEffect(() => {
     if (!locationId) {
@@ -30,7 +30,7 @@ export function usePickupDates(locationId: string | null): PickupState {
     return () => {
       active = false
     }
-  }, [locationId])
+  }, [locationId, refresh])
   return state
 }
 

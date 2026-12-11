@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import { Hono, type Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
-import type { SquareClient } from 'square'
+import { SquareError, type Square, type SquareClient } from 'square'
 import {
   clientIp,
   createSessionToken,
@@ -13,7 +14,8 @@ import {
   verifySessionToken,
 } from './auth.ts'
 import { getCatalog, getRawCatalog } from './catalog.ts'
-import { initialPickupLocationIds, stage } from './config.ts'
+import { buildOrder, CheckoutError, checkoutSchema, redirectUrl, type OrderSummary } from './checkout.ts'
+import { initialPickupLocationIds, siteUrls, stage } from './config.ts'
 import { verifyPassword } from './password.ts'
 import { availablePickupSlots } from './pickup.ts'
 import { getSecret, type SecretName } from './secrets.ts'
@@ -53,6 +55,78 @@ export function createApp(deps: Deps = defaultDeps) {
     // Short cache: slots only change at order deadlines, and checkout checks the slot again anyway.
     c.header('Cache-Control', 'public, max-age=30')
     return c.json({ locationId: loc.squareLocationId, timeZone: loc.timeZone, slots: availablePickupSlots(loc, new Date()) })
+  })
+
+  // Check the cart and pickup choice, then create a Square payment link (PLAN.md section 6).
+  app.post('/checkout', async (c) => {
+    const parsed = checkoutSchema.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid checkout request' }, 400)
+    const req = parsed.data
+    const current = await settings()
+    const catalog = await getCatalog(deps.square, current)
+    let order: Square.Order
+    try {
+      order = buildOrder(req, catalog, current.locations.find((l) => l.squareLocationId === req.locationId), new Date())
+    } catch (err) {
+      if (err instanceof CheckoutError) return c.json({ error: err.message }, err.status)
+      throw err
+    }
+    try {
+      const square = await deps.square()
+      const res = await square.checkout.paymentLinks.create({
+        idempotencyKey: randomUUID(),
+        order,
+        checkoutOptions: { redirectUrl: redirectUrl(c.req.header('origin'), siteUrls), askForShippingAddress: false },
+      })
+      const url = res.paymentLink?.url
+      const orderId = res.paymentLink?.orderId
+      if (!url || !orderId) throw new Error('Square returned no payment link')
+      console.info('Checkout started', { orderId, locationId: req.locationId, slot: req.slot, lines: req.items.length })
+      c.header('Cache-Control', 'no-store')
+      return c.json({ url, orderId })
+    } catch (err) {
+      console.error('Creating the payment link failed', err instanceof SquareError ? err.errors : err)
+      return c.json({ error: "We couldn't start checkout. Please try again in a moment." }, 502)
+    }
+  })
+
+  // Order details for the confirmation page. Square order IDs are long and random; no personal details are returned.
+  app.get('/orders/:id', async (c) => {
+    const orderId = c.req.param('id')
+    if (!/^[A-Za-z0-9]{10,64}$/.test(orderId)) return c.json({ error: 'Order not found' }, 404)
+    c.header('Cache-Control', 'no-store')
+    let order: Square.Order | undefined
+    try {
+      order = (await (await deps.square()).orders.get({ orderId })).order
+    } catch (err) {
+      if (err instanceof SquareError && err.statusCode === 404) return c.json({ error: 'Order not found' }, 404)
+      throw err
+    }
+    if (!order) return c.json({ error: 'Order not found' }, 404)
+    const current = await settings()
+    const catalog = await getCatalog(deps.square, current)
+    const loc = catalog.locations.find((l) => l.id === order.locationId)
+    const pickup = order.fulfillments?.find((f) => f.type === 'PICKUP')?.pickupDetails
+    const cents = (m?: Square.Money) => Number(m?.amount ?? 0)
+    const duration = /^PT(?:(\d+)H)?(?:(\d+)M)?$/.exec(pickup?.pickupWindowDuration ?? '')
+    const summary: OrderSummary = {
+      id: order.id ?? orderId,
+      paid: (order.tenders?.length ?? 0) > 0 || order.state === 'COMPLETED',
+      state: order.state ?? 'UNKNOWN',
+      location: loc ? { id: loc.id, name: loc.name, addressLines: loc.addressLines, instructions: loc.instructions } : null,
+      pickupAt: pickup?.pickupAt ?? null,
+      durationMinutes: duration ? Number(duration[1] ?? 0) * 60 + Number(duration[2] ?? 0) : 0,
+      timeZone: current.locations.find((l) => l.squareLocationId === order.locationId)?.timeZone ?? 'America/Chicago',
+      items: (order.lineItems ?? []).map((li) => ({
+        name: li.name ?? 'Item',
+        variationName: li.variationName ?? '',
+        quantity: Number(li.quantity),
+        modifiers: (li.modifiers ?? []).map((m) => m.name ?? '').filter(Boolean),
+        total: cents(li.totalMoney),
+      })),
+      total: cents(order.totalMoney),
+    }
+    return c.json(summary)
   })
 
   // ── Admin ───────────────────────────────────────────────────────────

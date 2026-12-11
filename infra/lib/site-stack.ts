@@ -30,6 +30,16 @@ const PICKUP_LOCATION_IDS: Record<Stage, string[]> = {
 };
 
 /**
+ * Site addresses Square may send customers back to after paying (the first is the default).
+ * Listed here rather than read from the distribution, which would make the stack depend on itself.
+ * prod gets the real domain in Phase 7.
+ */
+const SITE_URLS: Record<Stage, string[]> = {
+  dev: ['https://d3vrlm7pa2hdbo.cloudfront.net', 'http://localhost:5173'],
+  prod: [],
+};
+
+/**
  * The whole site:
  *   CloudFront ─┬─ /api/*  → Lambda (Hono API) via its Function URL
  *               └─ others  → S3 (built React app); page routes are rewritten to /index.html
@@ -76,6 +86,7 @@ export class SiteStack extends cdk.Stack {
         STAGE: stage,
         PICKUP_LOCATION_IDS: PICKUP_LOCATION_IDS[stage].join(','),
         TABLE_NAME: table.tableName,
+        SITE_URLS: SITE_URLS[stage].join(','),
         NODE_OPTIONS: '--enable-source-maps',
       },
       bundling: {

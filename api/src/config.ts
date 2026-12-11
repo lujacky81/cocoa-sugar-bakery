@@ -17,3 +17,12 @@ export const initialPickupLocationIds: string[] = (process.env.PICKUP_LOCATION_I
  * Unset means every non-archived item is listed. Decided against the real catalog in Phase 6.
  */
 export const onlineChannelId: string | undefined = process.env.ONLINE_CHANNEL_ID || undefined;
+
+/**
+ * Site addresses Square may send customers back to after paying (the first is the default).
+ * Set per stage by the CDK stack; a checkout request's Origin is used only if it's in this list.
+ */
+export const siteUrls: string[] = (process.env.SITE_URLS ?? 'http://localhost:5173')
+  .split(',')
+  .map((s) => s.trim().replace(/\/+$/, ''))
+  .filter(Boolean);

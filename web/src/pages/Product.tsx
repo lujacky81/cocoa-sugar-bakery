@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import LocationPicker from '../components/LocationPicker.tsx'
 import NextPickup from '../components/NextPickup.tsx'
 import ProductImage from '../components/ProductImage.tsx'
 import { LoadError, Loading } from '../components/Status.tsx'
 import { formatPrice, formatPriceRange, shortLocationName, useCatalog, type Item, type Location, type ModifierList } from '../lib/catalog.ts'
+import { cart } from '../lib/cart.ts'
 import { usePickupLocation } from '../lib/pickupLocation.ts'
 import NotFound from './NotFound.tsx'
 
@@ -36,7 +37,8 @@ function ProductDetail({ item, locations }: { item: Item; locations: Location[] 
   const [variationId, setVariationId] = useState<string | null>(item.variations.length === 1 ? item.variations[0].id : null)
   const [modifiers, setModifiers] = useState<Record<string, string[]>>({})
   const [quantity, setQuantity] = useState(1)
-  const [notice, setNotice] = useState('')
+  const [added, setAdded] = useState(false)
+  const navigate = useNavigate()
 
   const variation = item.variations.find((v) => v.id === variationId)
   const variationAvailable = !!variation && !!locationId && variation.availableAt.includes(locationId)
@@ -163,15 +165,24 @@ function ProductDetail({ item, locations }: { item: Item; locations: Location[] 
         <button
           type="button"
           disabled={!!blocker}
-          onClick={() => setNotice('The cart is coming soon. Online ordering is not open yet.')}
+          onClick={() => {
+            cart.add({ itemId: item.id, variationId: variation!.id, modifierIds: Object.values(modifiers).flat(), quantity })
+            setAdded(true)
+          }}
           className="rounded-full bg-maroon px-6 py-3 font-semibold text-cream transition hover:bg-maroon-dark disabled:cursor-not-allowed disabled:opacity-50"
         >
           {blocker || `Add to cart · ${formatPrice((unitPrice ?? 0) * quantity)}`}
         </button>
-        {notice && (
-          <p role="status" className="text-sm">
-            {notice}
-          </p>
+        {added && (
+          <div role="status" className="flex flex-wrap items-center gap-3 text-sm">
+            <span>Added to your cart.</span>
+            <button type="button" onClick={() => navigate('/cart')} className="font-semibold underline">
+              View cart
+            </button>
+            <Link to="/shop" className="underline">
+              Keep shopping
+            </Link>
+          </div>
         )}
       </div>
     </section>

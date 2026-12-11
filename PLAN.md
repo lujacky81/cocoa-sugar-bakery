@@ -140,7 +140,7 @@ The code lives in the API and runs on the server. The checkout route repeats the
 4. The browser is sent to the Square payment link. The order and payment appear in the Square Dashboard and POS.
 
 To check during the build:
-- Whether Square's hosted checkout collects the pickup contact's name and phone. If it doesn't, collect them on `/cart` and send them as the fulfillment `recipient`.
+- ~~Whether Square's hosted checkout collects the pickup contact's name and phone.~~ It does (checked in Phase 5), and it fills the fulfillment `recipient`.
 - How to tell which catalog items are meant to be shown online, using `ecom_visibility` / `channels` or a category rule. The shop should list the same 8 items it lists today.
 
 ## 7. Build phases
@@ -195,6 +195,13 @@ Never paste tokens, secrets or keys into chat or commit them to the code. They g
 5. **Cart and checkout:**
    - Cart, location and date selection, `POST /api/checkout`, payment links and the confirmation page.
    - Test it end to end in the Square sandbox.
+   - *Notes from building it:*
+     - Square's hosted checkout asks for phone, email, first and last name, and copies them into the pickup order's recipient (checked in the sandbox). The site collects no personal details.
+     - The order is created as a DRAFT and becomes OPEN, with a tender, once paid.
+     - The confirmation page reads the order ID from the address, or from the one saved when checkout started. If payment isn't recorded yet it checks again for about 10 seconds, and it empties the cart once the order is paid.
+     - Square may only send customers back to the addresses in `SITE_URLS` (set per stage in `infra/lib/site-stack.ts`), so a payment link can't be made to redirect elsewhere.
+     - Availability uses the catalog cached for a minute, so an item marked sold out less than a minute before checkout could still go through.
+     - For Phase 6: check how website orders are labeled in the Dashboard and POS. In the sandbox the order source is the developer app's name.
 6. **Production checks:**
    - Deploy the `prod` stack with the production token, then place one real small order at each location and refund them.
    - Confirm the order shows in the Dashboard/POS with the right pickup time and window.
