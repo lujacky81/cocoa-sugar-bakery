@@ -132,6 +132,7 @@ describe('buildOrder', () => {
     expect(redirectUrl('http://localhost:5173', allowed)).toBe('http://localhost:5173/order/confirmation')
     expect(redirectUrl('https://evil.example', allowed)).toBe('https://cocoasugar.example/order/confirmation')
     expect(redirectUrl(undefined, allowed)).toBe('https://cocoasugar.example/order/confirmation')
+    expect(() => redirectUrl('https://cocoasugar.example', [])).toThrow(/SITE_URLS/)
   })
 })
 

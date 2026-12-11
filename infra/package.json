@@ -7,7 +7,8 @@
     "cdk": "cdk",
     "secret:set": "tsx scripts/set-secret.ts",
     "seed:sandbox": "tsx scripts/seed-sandbox.ts",
-    "admin:password": "tsx scripts/set-admin-password.ts"
+    "admin:password": "tsx scripts/set-admin-password.ts",
+    "square:check": "tsx scripts/check-square.ts"
   },
   "dependencies": {
     "aws-cdk-lib": "^2.278.0",

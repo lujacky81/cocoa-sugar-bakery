@@ -13,7 +13,7 @@ import {
   SESSION_SECONDS,
   verifySessionToken,
 } from './auth.ts'
-import { getCatalog, getRawCatalog } from './catalog.ts'
+import { getCatalog, getRawCatalog, locationLabel } from './catalog.ts'
 import { buildOrder, CheckoutError, checkoutSchema, redirectUrl, type OrderSummary } from './checkout.ts'
 import { initialPickupLocationIds, siteUrls, stage } from './config.ts'
 import { verifyPassword } from './password.ts'
@@ -208,7 +208,7 @@ export function createApp(deps: Deps = defaultDeps) {
       settings: current,
       squareLocations: raw.locations
         .filter((l) => l.id && l.status !== 'INACTIVE')
-        .map((l) => ({ id: l.id!, name: l.name ?? l.id!, timeZone: l.timezone ?? 'America/Chicago' })),
+        .map((l) => ({ id: l.id!, name: locationLabel(l), timeZone: l.timezone ?? 'America/Chicago' })),
       items: raw.objects
         .filter((o) => o.type === 'ITEM' && !o.isDeleted && o.itemData?.name && !o.itemData.isArchived)
         .map((o) => ({ id: o.id!, name: o.type === 'ITEM' ? o.itemData!.name! : '' }))

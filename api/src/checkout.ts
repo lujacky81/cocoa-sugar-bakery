@@ -103,5 +103,6 @@ export function buildOrder(req: CheckoutRequest, catalog: Catalog, loc: Location
 /** Where Square sends the customer after paying: the request's site if it's one of ours, else the default. */
 export function redirectUrl(origin: string | undefined, allowed: string[]): string {
   const base = origin && allowed.includes(origin.replace(/\/+$/, '')) ? origin.replace(/\/+$/, '') : allowed[0]
+  if (!base) throw new Error('SITE_URLS is not set: no address to send customers back to after paying')
   return `${base}/order/confirmation`
 }

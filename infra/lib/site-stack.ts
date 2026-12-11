@@ -22,21 +22,33 @@ const repoRoot = path.join(import.meta.dirname, '..', '..');
 /**
  * Square location IDs used for the *initial* admin settings, in display order (Coppell, Lake Worth),
  * only until the settings are first saved in the admin page.
- * dev = the Square sandbox locations made by `npm run seed:sandbox`; prod is set in the admin page.
+ * dev = the Square sandbox locations made by `npm run seed:sandbox`;
+ * prod = "Apartment Pickup" (Coppell) and "Lake Worth Pickup" in the real account (`npm run square:check -- prod`).
+ * The Fort Worth location isn't a pickup spot and stays off the site.
  */
 const PICKUP_LOCATION_IDS: Record<Stage, string[]> = {
   dev: ['LSJQDXXVFFCAT', 'L8MPS7YN6GQKW'],
-  prod: [],
+  prod: ['LXZQC47E8AZDK', 'LZYKSSF5PDE18'],
+};
+
+/**
+ * Only items published to this Square sales channel appear on the site. In prod it's the
+ * "Cocoa Sugar Bakery" (Square Online) channel: the same 8 items the current Square Online shop shows.
+ * The sandbox items have no channels, so dev shows everything.
+ */
+const ONLINE_CHANNEL_ID: Record<Stage, string> = {
+  dev: '',
+  prod: 'CH_u54z6zYl96rXSZNcwGNcFXk7RpcsQ3dSsAQmhVR29945o',
 };
 
 /**
  * Site addresses Square may send customers back to after paying (the first is the default).
  * Listed here rather than read from the distribution, which would make the stack depend on itself.
- * prod gets the real domain in Phase 7.
+ * prod: the CloudFront address for now; the real domain goes first in Phase 7.
  */
 const SITE_URLS: Record<Stage, string[]> = {
   dev: ['https://d3vrlm7pa2hdbo.cloudfront.net', 'http://localhost:5173'],
-  prod: [],
+  prod: ['https://d3a0z7dte6ycwh.cloudfront.net'],
 };
 
 /**
@@ -87,6 +99,7 @@ export class SiteStack extends cdk.Stack {
         PICKUP_LOCATION_IDS: PICKUP_LOCATION_IDS[stage].join(','),
         TABLE_NAME: table.tableName,
         SITE_URLS: SITE_URLS[stage].join(','),
+        ONLINE_CHANNEL_ID: ONLINE_CHANNEL_ID[stage],
         NODE_OPTIONS: '--enable-source-maps',
       },
       bundling: {

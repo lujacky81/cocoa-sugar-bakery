@@ -131,6 +131,25 @@ describe('normalizeCatalog', () => {
     expect(normalizeCatalog(raw(objects), pickup, 'CH_ONLINE').items.map((i) => i.name)).toEqual(['Online'])
   })
 
+  it('leaves out sizes priced at the register, and items with only those', () => {
+    const objects = [
+      cookies,
+      item('I1', 'Mixed', { variations: [variation('I1_6', '6pc', 3000), variation('I1_C', 'Custom', 0, { pricingType: 'VARIABLE_PRICING', priceMoney: undefined })] }),
+      item('I2', 'Custom cake', { variations: [variation('I2_C', 'Custom', 0, { pricingType: 'VARIABLE_PRICING', priceMoney: undefined })] }),
+    ]
+    const items = normalizeCatalog(raw(objects), pickup).items
+    expect(items.map((i) => i.name)).toEqual(['Mixed'])
+    expect(items[0].variations.map((v) => v.name)).toEqual(['6pc'])
+  })
+
+  it('merges categories that share a name', () => {
+    const cookies2: Square.CatalogObject = { type: 'CATEGORY', id: 'CAT_COOKIES_2', categoryData: { name: 'cookies ' } }
+    const objects = [cookies, cookies2, item('I1', 'A'), item('I2', 'B', { categories: [{ id: 'CAT_COOKIES_2' }] })]
+    const catalog = normalizeCatalog(raw(objects), pickup)
+    expect(catalog.categories).toEqual([{ id: 'CAT_COOKIES', name: 'Cookies' }])
+    expect(catalog.items.map((i) => i.categoryIds)).toEqual([['CAT_COOKIES'], ['CAT_COOKIES']])
+  })
+
   it('keeps slugs unique', () => {
     const c = normalizeCatalog(raw([cookies, item('AAAAAA111111', 'Brownie'), item('BBBBBB222222', 'Brownie')]), pickup)
     expect(new Set(c.items.map((i) => i.slug)).size).toBe(2)

@@ -27,6 +27,11 @@ function isPresentAt(obj: Presence, locationId: string): boolean {
 
 const cents = (m?: Square.Money): number => (m?.amount === undefined || m.amount === null ? 0 : Number(m.amount));
 
+/** What customers see for a location: its city (e.g. "Coppell"), else its Square name. */
+export function locationLabel(l: Pick<Square.Location, 'name' | 'address'>): string {
+  return l.address?.locality?.trim() || l.name || 'Pickup location';
+}
+
 export function slugify(name: string): string {
   return name
     .toLowerCase()
@@ -54,7 +59,7 @@ export function normalizeCatalog(raw: RawCatalog, pickupIds: string[], channelId
     .sort((a, b) => pickupIds.indexOf(a.id!) - pickupIds.indexOf(b.id!))
     .map((l) => ({
       id: l.id!,
-      name: l.name ?? 'Pickup location',
+      name: locationLabel(l),
       addressLines: addressLines(l.address),
       phone: l.phoneNumber ?? undefined,
       instructions: '',
@@ -82,6 +87,8 @@ export function normalizeCatalog(raw: RawCatalog, pickupIds: string[], channelId
       if (v.type !== 'ITEM_VARIATION' || v.isDeleted || !v.itemVariationData) continue;
       const vd = v.itemVariationData;
       if (vd.sellable === false) continue;
+      // Priced at the register (e.g. custom orders): there's no price to charge online.
+      if (vd.pricingType === 'VARIABLE_PRICING') continue;
       const availableAt: string[] = [];
       const soldOutAt: string[] = [];
       for (const loc of soldAt) {
@@ -140,10 +147,22 @@ export function normalizeCatalog(raw: RawCatalog, pickupIds: string[], channelId
     });
   }
 
+  // Categories with the same name (the real account has e.g. two "Cookies") become one filter.
+  const canonical = new Map<string, Category>(); // lower-cased name → first category with it
+  const categoryOf = new Map<string, Category>(); // category ID → its merged category
+  for (const o of raw.objects) {
+    if (o.type !== 'CATEGORY' || o.isDeleted || !o.id) continue;
+    const name = (o.categoryData?.name ?? 'Other').trim() || 'Other';
+    const key = name.toLowerCase();
+    if (!canonical.has(key)) canonical.set(key, { id: o.id, name });
+    categoryOf.set(o.id, canonical.get(key)!);
+  }
+  for (const item of items) {
+    item.categoryIds = [...new Set(item.categoryIds.map((id) => categoryOf.get(id)?.id).filter((id): id is string => Boolean(id)))];
+  }
   const usedCategoryIds = new Set(items.flatMap((i) => i.categoryIds));
-  const categories: Category[] = raw.objects
-    .filter((o): o is Square.CatalogObject.Category => o.type === 'CATEGORY' && !o.isDeleted && !!o.id && usedCategoryIds.has(o.id))
-    .map((o) => ({ id: o.id!, name: o.categoryData?.name ?? 'Other' }))
+  const categories: Category[] = [...canonical.values()]
+    .filter((c) => usedCategoryIds.has(c.id))
     .sort((a, b) => a.name.localeCompare(b.name));
 
   return { items, categories, locations, featuredItemIds: [], fetchedAt: new Date().toISOString() };

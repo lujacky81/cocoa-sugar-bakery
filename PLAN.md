@@ -179,7 +179,7 @@ Never paste tokens, secrets or keys into chat or commit them to the code. They g
    - *Notes from building it:*
      - Sold out comes from Square stock counts (variations that track inventory, 0 in stock at a location) and from the "sold out" toggle. The toggle can't be set through the API, so the sandbox test uses stock counts.
      - Pickup location IDs are set per stage in `infra/lib/site-stack.ts` until Phase 3 moves them into the admin settings.
-     - Items aren't filtered by Square Online channel yet. Phase 6 decides this against the real catalog (`ONLINE_CHANNEL_ID`).
+     - Items aren't filtered by Square Online channel yet. Phase 6 decides this against the real catalog (`ONLINE_CHANNEL_ID`). *Decided in Phase 6: prod shows only the "Cocoa Sugar Bakery" channel, the same 8 items as the Square Online shop.*
 3. **Admin:**
    - The DynamoDB table.
    - Password login (hash check, signed session cookie, rate limiting on failed logins, log out).
@@ -209,6 +209,11 @@ Never paste tokens, secrets or keys into chat or commit them to the code. They g
    - Confirm what receipt or email the customer gets (this decides whether confirmation emails are needed).
    - Confirm "order ready" notifications still go out.
    - Confirm "Text us" works on the real domain.
+   - *Notes from preparing it:*
+     - `npm run square:check -- <dev|prod>` is a read-only look at the Square account: locations, sales channels and what the site would show.
+     - The real account has 3 locations. "Apartment Pickup" (Coppell) and "Lake Worth Pickup" offer pickup; the Fort Worth location stays off the site.
+     - Locations are shown by their city (Coppell, Lake Worth) rather than their Square names.
+     - Sizes priced at the register (variable pricing) are left off the site, since they have no price to charge.
 7. **Launch:**
    - Connect the domain to CloudFront, with a free ACM certificate in us-east-1.
    - Before unpublishing the Square Online site, confirm "Text us" doesn't depend on it being published: test the widget once with it unpublished.
