@@ -184,6 +184,12 @@ Never paste tokens, secrets or keys into chat or commit them to the code. They g
    - The DynamoDB table.
    - Password login (hash check, signed session cookie, rate limiting on failed logins, log out).
    - The settings form for per-location settings and featured items, filled with the current values from section 3.
+   - *Notes from building it:*
+     - One DynamoDB table (on-demand, capped at 50 reads/20 writes per second) holds the settings and the failed-login counters (which expire on their own).
+     - Failed logins: 5 per visitor IP or 20 in total per 15 minutes, then sign-in pauses until the window ends. The IP comes from CloudFront's `CloudFront-Viewer-Address` header.
+     - The session cookie works only under `/api/admin`. Changes must be sent as JSON, which blocks cross-site form posts.
+     - Saving checks a version number, so two people editing at once can't silently overwrite each other.
+     - `GET /api/catalog` now includes each location's pickup instructions and the featured items, so `GET /api/locations` wasn't needed.
 4. **Pickup logic:** the section 5 code with its Vitest tests, and `GET /api/pickup-dates`.
 5. **Cart and checkout:**
    - Cart, location and date selection, `POST /api/checkout`, payment links and the confirmation page.

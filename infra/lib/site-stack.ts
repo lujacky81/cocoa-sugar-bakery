@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import * as cdk from 'aws-cdk-lib';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
+import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
@@ -19,9 +20,9 @@ interface SiteStackProps extends cdk.StackProps {
 const repoRoot = path.join(import.meta.dirname, '..', '..');
 
 /**
- * Square location IDs offered for pickup, in display order (Coppell, Lake Worth).
- * dev = the Square sandbox locations made by `npm run seed:sandbox`; prod is filled in during Phase 6.
- * Phase 3 moves this into the admin settings.
+ * Square location IDs used for the *initial* admin settings, in display order (Coppell, Lake Worth),
+ * only until the settings are first saved in the admin page.
+ * dev = the Square sandbox locations made by `npm run seed:sandbox`; prod is set in the admin page.
  */
 const PICKUP_LOCATION_IDS: Record<Stage, string[]> = {
   dev: ['LSJQDXXVFFCAT', 'L8MPS7YN6GQKW'],
@@ -49,6 +50,18 @@ export class SiteStack extends cdk.Stack {
       autoDeleteObjects: !isProd,
     });
 
+    // ── Data: admin settings and login-attempt counters ───────────────
+    // On-demand with low caps: a few cents at most, even under abuse.
+    const table = new dynamodb.TableV2(this, 'DataTable', {
+      partitionKey: { name: 'pk', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'sk', type: dynamodb.AttributeType.STRING },
+      billing: dynamodb.Billing.onDemand({ maxReadRequestUnits: 50, maxWriteRequestUnits: 20 }),
+      timeToLiveAttribute: 'expiresAt',
+      deletionProtection: isProd,
+      pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: isProd },
+      removalPolicy: isProd ? cdk.RemovalPolicy.RETAIN : cdk.RemovalPolicy.DESTROY,
+    });
+
     // ── API ───────────────────────────────────────────────────────────
     const apiFunction = new nodejs.NodejsFunction(this, 'ApiFunction', {
       entry: path.join(repoRoot, 'api', 'src', 'lambda.ts'),
@@ -62,6 +75,7 @@ export class SiteStack extends cdk.Stack {
       environment: {
         STAGE: stage,
         PICKUP_LOCATION_IDS: PICKUP_LOCATION_IDS[stage].join(','),
+        TABLE_NAME: table.tableName,
         NODE_OPTIONS: '--enable-source-maps',
       },
       bundling: {
@@ -80,9 +94,16 @@ export class SiteStack extends cdk.Stack {
     });
 
     // Secrets are stored with `npm run secret:set` (never in code); the API reads them at runtime.
-    ssm.StringParameter.fromSecureStringParameterAttributes(this, 'SquareTokenParam', {
-      parameterName: `/cocoa-sugar-bakery/${stage}/square-access-token`,
-    }).grantRead(apiFunction);
+    for (const [id, name] of [
+      ['SquareTokenParam', 'square-access-token'],
+      ['AdminHashParam', 'admin-password-hash'],
+      ['SessionSecretParam', 'session-secret'],
+    ]) {
+      ssm.StringParameter.fromSecureStringParameterAttributes(this, id, {
+        parameterName: `/cocoa-sugar-bakery/${stage}/${name}`,
+      }).grantRead(apiFunction);
+    }
+    table.grantReadWriteData(apiFunction);
 
     // Public URL; CloudFront sits in front of it. All checks (admin login, Square signatures,
     // pickup rules) happen inside the API. See PLAN.md section 9 for the planned origin header.
@@ -122,7 +143,20 @@ function handler(event) {
           allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
           // The API sets its own Cache-Control where caching is safe (e.g. the catalog).
           cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
-          originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+          // Only the headers the API uses. CloudFront-Viewer-Address is the visitor's real IP (used to
+          // rate-limit admin logins); CloudFront-* headers are only sent when listed. Never forward Host:
+          // a Function URL rejects it.
+          originRequestPolicy: new cloudfront.OriginRequestPolicy(this, 'ApiOriginRequestPolicy', {
+            comment: `Cocoa Sugar ${stage} API`,
+            headerBehavior: cloudfront.OriginRequestHeaderBehavior.allowList(
+              'Accept',
+              'Content-Type',
+              'Origin',
+              'CloudFront-Viewer-Address',
+            ),
+            queryStringBehavior: cloudfront.OriginRequestQueryStringBehavior.all(),
+            cookieBehavior: cloudfront.OriginRequestCookieBehavior.all(),
+          }),
         },
       },
     });
@@ -152,6 +186,7 @@ function handler(event) {
     });
 
     new cdk.CfnOutput(this, 'SiteUrl', { value: `https://${distribution.distributionDomainName}` });
+    new cdk.CfnOutput(this, 'TableName', { value: table.tableName });
     new cdk.CfnOutput(this, 'ApiFunctionName', { value: apiFunction.functionName });
   }
 }

@@ -1,5 +1,6 @@
 import type { Square, SquareClient } from 'square';
-import { onlineChannelId, pickupLocationIds } from './config.ts';
+import { onlineChannelId } from './config.ts';
+import type { Settings } from './settings-types.ts';
 
 import type { Catalog, Category, Item, Location, Modifier, ModifierList, Variation } from './catalog-types.ts';
 
@@ -56,6 +57,7 @@ export function normalizeCatalog(raw: RawCatalog, pickupIds: string[], channelId
       name: l.name ?? 'Pickup location',
       addressLines: addressLines(l.address),
       phone: l.phoneNumber ?? undefined,
+      instructions: '',
     }));
   const locationIds = locations.map((l) => l.id);
 
@@ -144,16 +146,18 @@ export function normalizeCatalog(raw: RawCatalog, pickupIds: string[], channelId
     .map((o) => ({ id: o.id!, name: o.categoryData?.name ?? 'Other' }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  return { items, categories, locations, fetchedAt: new Date().toISOString() };
+  return { items, categories, locations, featuredItemIds: [], fetchedAt: new Date().toISOString() };
 }
 
 // ── Fetching from Square ──────────────────────────────────────────────
-export async function fetchRawCatalog(square: SquareClient, pickupIds: string[]): Promise<RawCatalog> {
+export async function fetchRawCatalog(square: SquareClient): Promise<RawCatalog> {
   const objects: Square.CatalogObject[] = [];
   for await (const obj of await square.catalog.list({ types: 'ITEM,IMAGE,CATEGORY,MODIFIER_LIST' })) {
     objects.push(obj);
   }
   const locations = (await square.locations.list()).locations ?? [];
+  // Counts for every active location, so the cache doesn't depend on which ones offer pickup.
+  const activeIds = locations.filter((l) => l.id && l.status !== 'INACTIVE').map((l) => l.id!);
 
   // Only variations that track stock need inventory counts.
   const tracked = objects.flatMap((o) =>
@@ -169,11 +173,11 @@ export async function fetchRawCatalog(square: SquareClient, pickupIds: string[])
       : [],
   );
   const inventory = new Map<string, number>();
-  if (tracked.length && pickupIds.length) {
+  if (tracked.length && activeIds.length) {
     for (let i = 0; i < tracked.length; i += 500) {
       const page = await square.inventory.batchGetCounts({
         catalogObjectIds: tracked.slice(i, i + 500),
-        locationIds: pickupIds,
+        locationIds: activeIds,
         states: ['IN_STOCK'],
       });
       for await (const count of page) {
@@ -188,16 +192,27 @@ export async function fetchRawCatalog(square: SquareClient, pickupIds: string[])
 
 // ── Cached access (per Lambda container) ──────────────────────────────
 const TTL_MS = 60_000;
-let cached: { at: number; value: Promise<Catalog> } | undefined;
+let cached: { at: number; value: Promise<RawCatalog> } | undefined;
 
-/** The catalog, refreshed at most once a minute, so Square edits show up within about a minute. */
-export function getCatalog(square: () => Promise<SquareClient>): Promise<Catalog> {
+/** Raw Square data, refreshed at most once a minute, so Square edits show up within about a minute. */
+export function getRawCatalog(square: () => Promise<SquareClient>): Promise<RawCatalog> {
   if (!cached || Date.now() - cached.at > TTL_MS) {
-    const value = square()
-      .then((client) => fetchRawCatalog(client, pickupLocationIds))
-      .then((raw) => normalizeCatalog(raw, pickupLocationIds, onlineChannelId));
+    const value = square().then(fetchRawCatalog);
     value.catch(() => (cached = undefined));
     cached = { at: Date.now(), value };
   }
   return cached.value;
+}
+
+/** The public catalog: Square data combined with the admin settings (pickup locations, instructions, featured items). */
+export async function getCatalog(square: () => Promise<SquareClient>, settings: Settings): Promise<Catalog> {
+  const raw = await getRawCatalog(square);
+  const pickup = settings.locations.filter((l) => l.enabled);
+  const catalog = normalizeCatalog(raw, pickup.map((l) => l.squareLocationId), onlineChannelId);
+  for (const loc of catalog.locations) {
+    loc.instructions = pickup.find((p) => p.squareLocationId === loc.id)?.instructions ?? '';
+  }
+  const itemIds = new Set(catalog.items.map((i) => i.id));
+  catalog.featuredItemIds = settings.featuredItemIds.filter((id) => itemIds.has(id));
+  return catalog;
 }

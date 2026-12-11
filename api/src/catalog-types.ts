@@ -6,6 +6,8 @@ export interface Location {
   name: string;
   addressLines: string[];
   phone?: string;
+  /** Pickup instructions from the admin settings. */
+  instructions: string;
 }
 
 export interface Variation {
@@ -56,6 +58,8 @@ export interface Catalog {
   items: Item[];
   categories: Category[];
   locations: Location[];
+  /** Square item IDs to feature on the home page (admin settings). */
+  featuredItemIds: string[];
   fetchedAt: string;
 }
 

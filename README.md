@@ -41,6 +41,9 @@ Secrets (the Square tokens and the admin password hash) are never committed. The
 ```powershell
 npm run secret:set -- dev square-access-token   # prompts for the value; nothing shows on screen
 npm run seed:sandbox                             # adds test locations and products to the Square sandbox (safe to re-run)
+npm run admin:password -- dev                    # sets the /admin password (typed twice, hidden; only a hash is stored)
 ```
+
+Changing the admin password signs out every admin session. The site picks it up within about 5 minutes.
 
 `dev` uses the Square **sandbox**; only `prod` uses the real store. The local API (`npm run dev:api`) uses the `cocoa` profile to read the dev token.

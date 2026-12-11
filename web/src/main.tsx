@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import './index.css'
 import Layout from './Layout.tsx'
+import Admin from './pages/Admin.tsx'
 import Home from './pages/Home.tsx'
 import NotFound from './pages/NotFound.tsx'
 import Product from './pages/Product.tsx'
@@ -15,6 +16,7 @@ const router = createBrowserRouter([
       { path: '/', element: <Home /> },
       { path: '/shop', element: <Shop /> },
       { path: '/product/:slug', element: <Product /> },
+      { path: '/admin', element: <Admin /> },
       { path: '*', element: <NotFound /> },
     ],
   },

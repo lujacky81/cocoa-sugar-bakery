@@ -4,10 +4,10 @@ export type Stage = 'dev' | 'prod';
 export const stage: Stage = process.env.STAGE === 'prod' ? 'prod' : 'dev';
 
 /**
- * Square location IDs offered as pickup locations.
- * Temporary: Phase 3 moves this into the admin settings (DynamoDB).
+ * Square location IDs used for the default admin settings, until the settings are first saved
+ * (then the admin page decides which locations offer pickup).
  */
-export const pickupLocationIds: string[] = (process.env.PICKUP_LOCATION_IDS ?? '')
+export const initialPickupLocationIds: string[] = (process.env.PICKUP_LOCATION_IDS ?? '')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);

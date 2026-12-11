@@ -4,8 +4,13 @@ import { useCatalog } from '../lib/catalog.ts'
 
 export default function Home() {
   const state = useCatalog()
-  // Featured items are chosen in the admin page (Phase 3); until then, show the first few.
-  const featured = state.status === 'ready' ? state.catalog.items.slice(0, 4) : []
+  // Featured items are chosen in the admin page; if none are chosen, show the first few.
+  const featured = (() => {
+    if (state.status !== 'ready') return []
+    const { items, featuredItemIds } = state.catalog
+    const chosen = featuredItemIds.map((id) => items.find((i) => i.id === id)).filter((i) => i !== undefined)
+    return chosen.length ? chosen : items.slice(0, 4)
+  })()
 
   return (
     <>
