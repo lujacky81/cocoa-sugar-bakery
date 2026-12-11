@@ -1,0 +1,21 @@
+{
+  "name": "cocoa-sugar-bakery",
+  "private": true,
+  "workspaces": [
+    "web",
+    "api",
+    "infra"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev -w web",
+    "dev:api": "npm run dev -w api",
+    "build": "npm run build -w web && npm run typecheck -w api && npm run typecheck -w infra",
+    "test": "npm test -w api",
+    "synth:dev": "npm run cdk -w infra -- synth -c stage=dev --profile cocoa",
+    "diff:dev": "npm run cdk -w infra -- diff -c stage=dev --profile cocoa",
+    "deploy:dev": "npm run build && npm run cdk -w infra -- deploy -c stage=dev --profile cocoa"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

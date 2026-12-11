@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+/* Colors taken from the current Square Online site (see PLAN.md section 8). */
+@theme {
+  --color-olive: #c2b63a;
+  --color-olive-dark: #736c28;
+  --color-olive-muted: #585221;
+  --color-maroon: #5d1624;
+  --color-maroon-dark: #6e1224;
+  --color-accent: #d269e6;
+  --color-cream: #f5eff0;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-olive);
+  color: var(--color-maroon);
+}

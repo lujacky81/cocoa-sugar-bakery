@@ -1,0 +1,140 @@
+import * as path from 'node:path';
+import * as cdk from 'aws-cdk-lib';
+import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
+import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
+import * as logs from 'aws-cdk-lib/aws-logs';
+import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
+import type { Construct } from 'constructs';
+
+export type Stage = 'dev' | 'prod';
+
+interface SiteStackProps extends cdk.StackProps {
+  stage: Stage;
+}
+
+const repoRoot = path.join(import.meta.dirname, '..', '..');
+
+/**
+ * The whole site:
+ *   CloudFront ─┬─ /api/*  → Lambda (Hono API) via its Function URL
+ *               └─ others  → S3 (built React app); page routes are rewritten to /index.html
+ */
+export class SiteStack extends cdk.Stack {
+  constructor(scope: Construct, id: string, props: SiteStackProps) {
+    super(scope, id, props);
+    const { stage } = props;
+    const isProd = stage === 'prod';
+
+    // ── Frontend files ────────────────────────────────────────────────
+    const siteBucket = new s3.Bucket(this, 'SiteBucket', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      // The bucket only holds build output, so dev can be torn down completely.
+      removalPolicy: isProd ? cdk.RemovalPolicy.RETAIN : cdk.RemovalPolicy.DESTROY,
+      autoDeleteObjects: !isProd,
+    });
+
+    // ── API ───────────────────────────────────────────────────────────
+    const apiFunction = new nodejs.NodejsFunction(this, 'ApiFunction', {
+      entry: path.join(repoRoot, 'api', 'src', 'lambda.ts'),
+      handler: 'handler',
+      projectRoot: repoRoot,
+      depsLockFilePath: path.join(repoRoot, 'package-lock.json'),
+      runtime: lambda.Runtime.NODEJS_24_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 512,
+      timeout: cdk.Duration.seconds(15),
+      environment: {
+        STAGE: stage,
+        NODE_OPTIONS: '--enable-source-maps',
+      },
+      bundling: {
+        format: nodejs.OutputFormat.ESM,
+        target: 'node24',
+        minify: true,
+        sourceMap: true,
+        mainFields: ['module', 'main'],
+        // Lets bundled CommonJS dependencies call require() inside an ES module.
+        banner: "import { createRequire } from 'module'; const require = createRequire(import.meta.url);",
+      },
+      logGroup: new logs.LogGroup(this, 'ApiLogs', {
+        retention: logs.RetentionDays.ONE_MONTH,
+        removalPolicy: cdk.RemovalPolicy.DESTROY,
+      }),
+    });
+
+    // Public URL; CloudFront sits in front of it. All checks (admin login, Square signatures,
+    // pickup rules) happen inside the API. See PLAN.md section 9 for the planned origin header.
+    const apiUrl = apiFunction.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.NONE });
+
+    // ── CloudFront ────────────────────────────────────────────────────
+    // Single-page app: any path without a file extension (e.g. /shop, /product/x) serves index.html.
+    const spaRewrite = new cloudfront.Function(this, 'SpaRewrite', {
+      runtime: cloudfront.FunctionRuntime.JS_2_0,
+      code: cloudfront.FunctionCode.fromInline(`
+function handler(event) {
+  var request = event.request;
+  var lastSegment = request.uri.split('/').pop();
+  if (lastSegment.indexOf('.') === -1) {
+    request.uri = '/index.html';
+  }
+  return request;
+}`),
+    });
+
+    const distribution = new cloudfront.Distribution(this, 'Distribution', {
+      comment: `Cocoa Sugar Bakery (${stage})`,
+      defaultRootObject: 'index.html',
+      priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
+      defaultBehavior: {
+        origin: origins.S3BucketOrigin.withOriginAccessControl(siteBucket),
+        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+        cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+        functionAssociations: [
+          { function: spaRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST },
+        ],
+      },
+      additionalBehaviors: {
+        '/api/*': {
+          origin: new origins.FunctionUrlOrigin(apiUrl),
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
+          // The API sets its own Cache-Control where caching is safe (e.g. the catalog).
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+          originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+        },
+      },
+    });
+
+    // ── Upload the built React app (web/dist) ─────────────────────────
+    const webDist = path.join(repoRoot, 'web', 'dist');
+
+    // Hashed JS/CSS/images: cache for a year.
+    new s3deploy.BucketDeployment(this, 'DeployAssets', {
+      sources: [s3deploy.Source.asset(webDist, { exclude: ['index.html'] })],
+      destinationBucket: siteBucket,
+      cacheControl: [
+        s3deploy.CacheControl.maxAge(cdk.Duration.days(365)),
+        s3deploy.CacheControl.immutable(),
+      ],
+      prune: false,
+    });
+
+    // index.html: always re-check, so new deploys show up right away.
+    new s3deploy.BucketDeployment(this, 'DeployIndex', {
+      sources: [s3deploy.Source.asset(webDist, { exclude: ['*', '!index.html'] })],
+      destinationBucket: siteBucket,
+      cacheControl: [s3deploy.CacheControl.noCache()],
+      prune: false,
+      distribution,
+      distributionPaths: ['/index.html'],
+    });
+
+    new cdk.CfnOutput(this, 'SiteUrl', { value: `https://${distribution.distributionDomainName}` });
+    new cdk.CfnOutput(this, 'ApiFunctionName', { value: apiFunction.functionName });
+  }
+}
