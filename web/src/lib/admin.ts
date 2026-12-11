@@ -1,3 +1,4 @@
+import type { BakeryEvent, EventFields, ImportResult } from '../../../api/src/events-types.ts'
 import type { Settings, StoredSettings } from '../../../api/src/settings-types.ts'
 
 export type { LocationSettings, PickupWindow, Settings, StoredSettings } from '../../../api/src/settings-types.ts'
@@ -36,4 +37,8 @@ export const adminApi = {
   logout: () => call<{ ok: true }>('POST', '/logout', {}),
   load: () => call<AdminData>('GET', '/settings'),
   save: (settings: Settings, version: number) => call<{ settings: StoredSettings }>('PUT', '/settings', { settings, version }),
+  events: () => call<{ events: BakeryEvent[] }>('GET', '/events'),
+  importEvents: (json: unknown) => call<ImportResult>('POST', '/events/import', json),
+  editEvent: (id: string, fields: EventFields) => call<{ events: BakeryEvent[] }>('PUT', `/events/${encodeURIComponent(id)}`, fields),
+  deleteEvent: (id: string) => call<{ events: BakeryEvent[] }>('DELETE', `/events/${encodeURIComponent(id)}`, {}),
 }

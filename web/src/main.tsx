@@ -5,6 +5,7 @@ import './index.css'
 import Layout from './Layout.tsx'
 import Admin from './pages/Admin.tsx'
 import Cart from './pages/Cart.tsx'
+import Events from './pages/Events.tsx'
 import Home from './pages/Home.tsx'
 import NotFound from './pages/NotFound.tsx'
 import OrderConfirmation from './pages/OrderConfirmation.tsx'
@@ -17,6 +18,7 @@ const router = createBrowserRouter([
     children: [
       { path: '/', element: <Home /> },
       { path: '/shop', element: <Shop /> },
+      { path: '/events', element: <Events /> },
       { path: '/product/:slug', element: <Product /> },
       { path: '/cart', element: <Cart /> },
       { path: '/order/confirmation', element: <OrderConfirmation /> },

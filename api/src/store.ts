@@ -1,5 +1,6 @@
 import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import type { BakeryEvent } from './events-types.ts'
 import type { StoredSettings } from './settings-types.ts'
 
 /** Everything the API keeps in its own database (DynamoDB). Tests use MemoryStore. */
@@ -10,6 +11,9 @@ export interface Store {
   /** Add 1 to a counter that disappears after ttlSeconds; returns the new value. */
   increment(key: string, ttlSeconds: number): Promise<number>
   getCount(key: string): Promise<number>
+  /** Every saved event (one database item; a few hundred events fit easily). */
+  getEvents(): Promise<BakeryEvent[]>
+  putEvents(events: BakeryEvent[]): Promise<void>
 }
 
 export class DynamoStore implements Store {
@@ -64,6 +68,15 @@ export class DynamoStore implements Store {
     if (!res.Item || Number(res.Item.expiresAt) * 1000 < Date.now()) return 0
     return Number(res.Item.count ?? 0)
   }
+
+  async getEvents() {
+    const res = await this.db.send(new GetCommand({ TableName: this.table, Key: { pk: 'events', sk: 'current' } }))
+    return (res.Item?.events as BakeryEvent[] | undefined) ?? []
+  }
+
+  async putEvents(events: BakeryEvent[]) {
+    await this.db.send(new PutCommand({ TableName: this.table, Item: { pk: 'events', sk: 'current', events, updatedAt: new Date().toISOString() } }))
+  }
 }
 
 export class MemoryStore implements Store {
@@ -88,6 +101,13 @@ export class MemoryStore implements Store {
   async getCount(key: string) {
     const c = this.counters.get(key)
     return c && c.expiresAt > Date.now() ? c.count : 0
+  }
+  events: BakeryEvent[] = []
+  async getEvents() {
+    return structuredClone(this.events)
+  }
+  async putEvents(events: BakeryEvent[]) {
+    this.events = structuredClone(events)
   }
 }
 

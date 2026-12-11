@@ -31,12 +31,20 @@ export default function Home() {
           <p className="hidden max-w-md text-3xl font-bold leading-tight text-maroon md:block">
             Handmade cookies and brownies, for pickup in Coppell and Lake Worth.
           </p>
-          <Link
-            to="/shop"
-            className="w-full rounded-xl bg-accent px-6 py-3 text-center font-semibold text-white transition hover:opacity-90 md:w-auto md:rounded-full md:px-10"
-          >
-            Order now
-          </Link>
+          <div className="flex w-full flex-col gap-3 md:w-auto md:flex-row">
+            <Link
+              to="/shop"
+              className="w-full rounded-xl bg-accent px-6 py-3 text-center font-semibold text-white transition hover:opacity-90 md:w-auto md:rounded-full md:px-10"
+            >
+              Order now
+            </Link>
+            <Link
+              to="/events"
+              className="w-full rounded-xl border-2 border-maroon px-6 py-[10px] text-center font-semibold text-maroon transition hover:bg-maroon hover:text-cream md:w-auto md:rounded-full md:px-8"
+            >
+              View Upcoming Events
+            </Link>
+          </div>
         </div>
       </section>
 

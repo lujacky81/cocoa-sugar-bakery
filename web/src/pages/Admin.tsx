@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import EventsAdmin from '../components/EventsAdmin.tsx'
 import { adminApi, ApiError, type AdminData, type LocationSettings, type Settings } from '../lib/admin.ts'
 import { shortLocationName } from '../lib/catalog.ts'
 
@@ -332,6 +333,8 @@ function SettingsEditor({ onSignedOut }: { onSignedOut: () => void }) {
           </select>
         )}
       </div>
+
+      <EventsAdmin onSignedOut={onSignedOut} />
 
       <div className="fixed inset-x-0 bottom-0 border-t border-olive-dark/30 bg-olive/95 py-3">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-6">

@@ -18,6 +18,9 @@ export default function Layout() {
           <Link to="/shop" className="whitespace-nowrap text-sm font-medium uppercase tracking-normal hover:text-maroon-dark sm:tracking-wide">
             Shop
           </Link>
+          <Link to="/events" className="whitespace-nowrap text-sm font-medium uppercase tracking-normal hover:text-maroon-dark sm:tracking-wide">
+            Events
+          </Link>
           <Link to="/cart" className="whitespace-nowrap text-sm font-medium uppercase tracking-normal hover:text-maroon-dark sm:tracking-wide">
             Cart{count > 0 && <span className="ml-1 rounded-full bg-maroon px-2 py-0.5 text-xs text-cream">{count}</span>}
           </Link>
@@ -25,9 +28,16 @@ export default function Layout() {
             href="https://www.instagram.com/cocoasugarbakery"
             target="_blank"
             rel="noopener noreferrer"
+            aria-label="Follow us on Instagram"
             className="whitespace-nowrap text-sm font-medium uppercase tracking-normal hover:text-maroon-dark sm:tracking-wide"
           >
-            Follow us
+            {/* Phones: just the Instagram icon, so the four links fit beside the logo. */}
+            <svg viewBox="0 0 24 24" className="h-5 w-5 sm:hidden" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+              <rect x="3" y="3" width="18" height="18" rx="5" />
+              <circle cx="12" cy="12" r="4" />
+              <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+            </svg>
+            <span className="hidden sm:inline">Follow us</span>
           </a>
           </div>
         </nav>

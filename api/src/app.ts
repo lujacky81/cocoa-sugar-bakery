@@ -15,6 +15,7 @@ import {
 } from './auth.ts'
 import { getCatalog, getRawCatalog, locationLabel } from './catalog.ts'
 import { buildOrder, CheckoutError, checkoutSchema, durationMinutes, pickupPaymentNote, redirectUrl, type OrderSummary } from './checkout.ts'
+import { addEvents, editEvent, eventSchema, getEvents, importSchema, saveEvents, upcomingEvents } from './events.ts'
 import { initialPickupLocationIds, ORIGIN_HEADER, requireOriginHeader, siteUrls, stage } from './config.ts'
 import { verifyPassword } from './password.ts'
 import { availablePickupSlots } from './pickup.ts'
@@ -86,6 +87,13 @@ export function createApp(deps: Deps = defaultDeps) {
     // Short cache: slots only change at order deadlines, and checkout checks the slot again anyway.
     c.header('Cache-Control', 'public, max-age=30')
     return c.json({ locationId: loc.squareLocationId, timeZone: loc.timeZone, slots: availablePickupSlots(loc, new Date()) })
+  })
+
+  // Upcoming vendor markets and other events, for the Events page.
+  app.get('/events', async (c) => {
+    const events = upcomingEvents(await getEvents(deps.store()), new Date())
+    c.header('Cache-Control', 'public, max-age=60')
+    return c.json({ events })
   })
 
   // Check the cart and pickup choice, then create a Square payment link (PLAN.md section 6).
@@ -272,6 +280,42 @@ export function createApp(deps: Deps = defaultDeps) {
       }
       throw err
     }
+  })
+
+  // Events: every saved one (past ones too, until they're dropped), and the JSON import.
+  app.get('/admin/events', async (c) => c.json({ events: await deps.store().getEvents() }))
+
+  const invalid = (c: Context, error: string, issues: { path: PropertyKey[]; message: string }[]) =>
+    c.json({ error, issues: issues.slice(0, 20).map((i) => ({ path: i.path.map(String).join('.'), message: i.message })) }, 400)
+
+  // Pasted events are always added as new ones (the planning tool has no ids to match on).
+  app.post('/admin/events/import', async (c) => {
+    const parsed = importSchema.safeParse(await c.req.json().catch(() => undefined))
+    if (!parsed.success) return invalid(c, 'The events could not be imported', parsed.error.issues)
+    const store = deps.store()
+    const result = addEvents(await store.getEvents(), parsed.data, new Date())
+    await saveEvents(store, result.events)
+    console.info('Events imported', { added: result.added, skipped: result.skipped, total: result.events.length })
+    return c.json(result)
+  })
+
+  app.put('/admin/events/:id', async (c) => {
+    const parsed = eventSchema.safeParse(await c.req.json().catch(() => undefined))
+    if (!parsed.success) return invalid(c, 'The event could not be saved', parsed.error.issues)
+    const store = deps.store()
+    const next = editEvent(await store.getEvents(), c.req.param('id'), parsed.data, new Date())
+    if (!next) return c.json({ error: 'Event not found. It may have been deleted; reload the page.' }, 404)
+    await saveEvents(store, next)
+    return c.json({ events: next })
+  })
+
+  app.delete('/admin/events/:id', async (c) => {
+    const store = deps.store()
+    const events = await store.getEvents()
+    const next = events.filter((e) => e.id !== c.req.param('id'))
+    if (next.length === events.length) return c.json({ error: 'Event not found' }, 404)
+    await saveEvents(store, next)
+    return c.json({ events: next })
   })
 
   app.notFound((c) => c.json({ error: 'Not found' }, 404))
