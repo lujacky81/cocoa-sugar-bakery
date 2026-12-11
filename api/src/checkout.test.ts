@@ -84,11 +84,12 @@ function expectError(fn: () => unknown, status: number, message: RegExp) {
 }
 
 describe('pickupPaymentNote', () => {
-  it('gives when, where and the instructions on one line', () => {
+  it('gives the time, address and instructions as separate paragraphs', () => {
     const order = buildOrder(cart(), catalog, coppell, NOW)
-    const note = pickupPaymentNote(order, catalog, { ...coppell, instructions: 'Text us with:\nName on the order\nColor of your car\n\nWe will bring it out!' })
-    expect(note).toMatch(/^PICKUP: Sat, Dec 19, 12:00 PM – 1:00 PM at Coppell, 3333 Bleecker St, Coppell, TX 75019\. Text/)
-    expect(note).toMatch(/Text us with: Name on the order; Color of your car; We will bring it out!$/)
+    const note = pickupPaymentNote(order, catalog, { ...coppell, instructions: '  Text us with:\nName on the order \nColor of your car\n\n\n\nWe will bring it out!\n' })
+    expect(note).toBe(
+      'PICKUP: Sat, Dec 19, 12:00 PM – 1:00 PM\n\n3333 Bleecker St, Coppell, TX 75019\n\nText us with:\nName on the order\nColor of your car\n\nWe will bring it out!',
+    )
   })
 
   it('stays within Square\'s 500 characters', () => {
@@ -209,7 +210,7 @@ describe('checkout and order routes', () => {
     expect(created).toHaveLength(1)
     expect(created[0].idempotencyKey).toMatch(/^[0-9a-f-]{36}$/)
     expect(created[0].order.lineItems[0].catalogObjectId).toBe('V_CC12')
-    expect(created[0].paymentNote).toMatch(/^PICKUP: Sat, Dec 19, 12:00 PM – 1:00 PM at Coppell, /)
+    expect(created[0].paymentNote).toMatch(/^PICKUP: Sat, Dec 19, 12:00 PM – 1:00 PM\n\n3333 Bleecker St, Coppell, TX 75019\n\n/)
     expect(created[0].checkoutOptions.redirectUrl).toBe('http://localhost:5173/order/confirmation')
   })
 

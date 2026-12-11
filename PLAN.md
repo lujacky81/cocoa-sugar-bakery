@@ -217,7 +217,9 @@ Never paste tokens, secrets or keys into chat or commit them to the code. They g
    - *Found in the real-order test:*
      - Orders show correctly in the Dashboard. But Square sends no "new order" email to the business, and its receipt has no pickup details: those emails come from Square Online, which these orders skip.
      - Quick fix (decided: no custom emails for now): every item gets a note like "Pickup Sat, Dec 19, 12:00 PM – 1:00 PM · Coppell", and the payment link's payment note holds the day, time, address and instructions (Square copies it to the payment and, per its docs, the buyer's confirmation). To confirm with one real order.
-     - For the business alert, try Square Dashboard → Payment Links → Settings → General. If neither is enough, the fallback is our own emails (Square webhook + Amazon SES) with the domain in Phase 7.
+     - Confirmed with a real order: the payment note shows on Square's receipt email, and the item note shows under each item. The note keeps line breaks, so it's laid out as time, address, then the instructions (no location name).
+     - Business alert: Square's "Square Payment Links" email arrives for every website order, about 10 minutes after payment. It shows the amount and customer, not the items or pickup time. (Its footer mentions the Daily Summary Email only as an alternative.)
+     - Fallback if more is ever needed: our own emails (Square webhook + Amazon SES) with the domain in Phase 7.
 7. **Launch:**
    - Connect the domain to CloudFront, with a free ACM certificate in us-east-1.
    - Before unpublishing the Square Online site, confirm "Text us" doesn't depend on it being published: test the widget once with it unpublished.

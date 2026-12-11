@@ -53,25 +53,28 @@ export function formatPickupWindow(pickupAt: string, durationMinutes: number, ti
   return durationMinutes ? `${day}, ${time(start)} – ${time(end)}` : `${day}, ${time(start)}`
 }
 
-/** Multi-line instructions as one line: "info:\nName\nCar color" → "info: Name; Car color". */
-function oneLine(text: string): string {
+/** Instructions with their own line breaks kept: lines trimmed, at most one blank line in a row. */
+function tidyLines(text: string): string {
   return text
     .split(/\r?\n/)
     .map((l) => l.trim())
-    .filter(Boolean)
-    .reduce((out, line) => (!out ? line : /[:.!?;,]$/.test(out) ? `${out} ${line}` : `${out}; ${line}`), '')
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
 }
 
 /**
  * The pickup details for Square's payment note, which Square copies into the buyer's confirmation,
- * so customers have the when, where and how in their inbox. Capped at Square's 500 characters.
+ * so customers have the when, where and how in their inbox: time, address, then the instructions,
+ * separated by blank lines. Capped at Square's 500 characters.
  */
 export function pickupPaymentNote(order: Square.Order, catalog: Catalog, loc: LocationSettings): string {
   const pickup = order.fulfillments?.[0]?.pickupDetails
   const place = catalog.locations.find((l) => l.id === order.locationId)
   const when = pickup?.pickupAt ? formatPickupWindow(pickup.pickupAt, durationMinutes(pickup.pickupWindowDuration), loc.timeZone) : ''
-  const where = place ? [place.name, ...place.addressLines].join(', ') : ''
-  const note = [`PICKUP: ${when} at ${where}.`, oneLine(loc.instructions)].filter(Boolean).join(' ')
+  const where = place?.addressLines.join(', ') ?? ''
+  // Square's receipt email keeps line breaks in the note.
+  const note = [`PICKUP: ${when}`, where, tidyLines(loc.instructions)].filter(Boolean).join('\n\n')
   return note.length <= PAYMENT_NOTE_MAX ? note : `${note.slice(0, PAYMENT_NOTE_MAX - 1).trimEnd()}…`
 }
 

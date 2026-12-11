@@ -55,7 +55,7 @@ const COPPELL: Omit<LocationSettings, 'squareLocationId'> = {
   maxDaysAhead: 14,
   closedDates: [],
   instructions:
-    'Upon arrival park anywhere on the street and text/call 469-844-8113 with the following info:\nName on the order\nColor of your car\nBrand of your car\nWe will bring your order to you!',
+    'Upon arrival park anywhere on the street and text/call 469-844-8113 with the following info:\nName on the order\nColor of your car\nBrand of your car\n\nWe will bring your order to you!',
   timeZone: 'America/Chicago',
 }
 
