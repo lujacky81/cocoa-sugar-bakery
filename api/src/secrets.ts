@@ -7,7 +7,8 @@ const TTL_MS = 5 * 60_000;
 const cache = new Map<string, { at: number; value: Promise<string> }>();
 let client: SSMClient | undefined;
 
-export type SecretName = 'square-access-token' | 'admin-password-hash' | 'session-secret';
+// origin-verify is a plain String parameter (CloudFront reads it at deploy time); the others are SecureStrings.
+export type SecretName = 'square-access-token' | 'admin-password-hash' | 'session-secret' | 'origin-verify';
 
 export function getSecret(name: SecretName): Promise<string> {
   const key = `/cocoa-sugar-bakery/${stage}/${name}`;

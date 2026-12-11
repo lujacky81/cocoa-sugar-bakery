@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import { Hono, type Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { SquareError, type Square, type SquareClient } from 'square'
@@ -15,7 +15,7 @@ import {
 } from './auth.ts'
 import { getCatalog, getRawCatalog, locationLabel } from './catalog.ts'
 import { buildOrder, CheckoutError, checkoutSchema, durationMinutes, pickupPaymentNote, redirectUrl, type OrderSummary } from './checkout.ts'
-import { initialPickupLocationIds, siteUrls, stage } from './config.ts'
+import { initialPickupLocationIds, ORIGIN_HEADER, requireOriginHeader, siteUrls, stage } from './config.ts'
 import { verifyPassword } from './password.ts'
 import { availablePickupSlots } from './pickup.ts'
 import { getSecret, type SecretName } from './secrets.ts'
@@ -29,14 +29,45 @@ export interface Deps {
   square: () => Promise<SquareClient>
   secret: (name: SecretName) => Promise<string>
   initialLocationIds: string[]
+  /** Reject requests without CloudFront's secret header (see config.ts). */
+  requireOriginHeader?: boolean
 }
 
-const defaultDeps: Deps = { store: getStore, square: getSquare, secret: getSecret, initialLocationIds: initialPickupLocationIds }
+const defaultDeps: Deps = {
+  store: getStore,
+  square: getSquare,
+  secret: getSecret,
+  initialLocationIds: initialPickupLocationIds,
+  requireOriginHeader,
+}
+
+/** Compare secrets in constant time (hashing first makes the lengths equal). */
+function sameSecret(a: string, b: string): boolean {
+  const hash = (v: string) => createHash('sha256').update(v).digest()
+  return timingSafeEqual(hash(a), hash(b))
+}
 
 export function createApp(deps: Deps = defaultDeps) {
   // All API routes live under /api, matching the CloudFront behavior and the Vite dev proxy.
   const app = new Hono().basePath('/api')
   const settings = () => getSettings(deps.store(), deps.initialLocationIds)
+
+  // Only CloudFront knows this header, so requests straight to the Function URL are refused.
+  // That also makes CloudFront-Viewer-Address (used for sign-in limits) trustworthy.
+  if (deps.requireOriginHeader) {
+    app.use('*', async (c, next) => {
+      let expected: string
+      try {
+        expected = await deps.secret('origin-verify')
+      } catch (err) {
+        console.error('Reading the origin secret failed', err)
+        return c.json({ error: 'Service unavailable' }, 503)
+      }
+      const got = c.req.header(ORIGIN_HEADER)
+      if (!got || !sameSecret(got, expected)) return c.json({ error: 'Forbidden' }, 403)
+      await next()
+    })
+  }
 
   app.get('/health', (c) => c.json({ ok: true, stage: process.env.STAGE ?? 'local' }))
 

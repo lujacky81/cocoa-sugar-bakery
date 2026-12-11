@@ -26,3 +26,10 @@ export const siteUrls: string[] = (process.env.SITE_URLS ?? 'http://localhost:51
   .split(',')
   .map((s) => s.trim().replace(/\/+$/, ''))
   .filter(Boolean);
+
+/**
+ * When on, every request must carry the secret header CloudFront adds (ORIGIN_HEADER), so the
+ * Lambda's own Function URL can't be called directly. Set by the CDK stack; off when run locally.
+ */
+export const requireOriginHeader: boolean = process.env.ORIGIN_CHECK === 'on';
+export const ORIGIN_HEADER = 'x-origin-verify';

@@ -57,6 +57,15 @@ const SITE_URLS: Record<Stage, string[]> = {
  * outside the stack: requested with `aws acm request-certificate` in us-east-1, validated by the
  * CNAME records ACM gave, then its ARN is listed here. www sends visitors to the bare domain.
  */
+/**
+ * Whether the API requires the secret header CloudFront adds (see the Function URL origin below).
+ * Roll out in two deploys: CloudFront must be sending the header everywhere before the API requires it.
+ */
+const ORIGIN_CHECK: Record<Stage, 'on' | 'off'> = {
+  dev: 'on',
+  prod: 'on',
+};
+
 const SITE_DOMAIN: Record<Stage, { names: string[]; certificateArn: string } | undefined> = {
   dev: undefined,
   prod: {
@@ -114,6 +123,7 @@ export class SiteStack extends cdk.Stack {
         TABLE_NAME: table.tableName,
         SITE_URLS: SITE_URLS[stage].join(','),
         ONLINE_CHANNEL_ID: ONLINE_CHANNEL_ID[stage],
+        ORIGIN_CHECK: ORIGIN_CHECK[stage],
         NODE_OPTIONS: '--enable-source-maps',
       },
       bundling: {
@@ -141,10 +151,14 @@ export class SiteStack extends cdk.Stack {
         parameterName: `/cocoa-sugar-bakery/${stage}/${name}`,
       }).grantRead(apiFunction);
     }
+    // A random value stored outside the code (a plain String parameter, since CloudFront needs it
+    // at deploy time). Made once per stage with `aws ssm put-parameter`; see PLAN.md.
+    const originSecretName = `/cocoa-sugar-bakery/${stage}/origin-verify`;
+    ssm.StringParameter.fromStringParameterName(this, 'OriginSecretParam', originSecretName).grantRead(apiFunction);
     table.grantReadWriteData(apiFunction);
 
-    // Public URL; CloudFront sits in front of it. All checks (admin login, Square signatures,
-    // pickup rules) happen inside the API. See PLAN.md section 9 for the planned origin header.
+    // Public URL; CloudFront sits in front of it and adds a secret header the API requires
+    // (ORIGIN_CHECK), so calling this URL directly gets 403.
     const apiUrl = apiFunction.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.NONE });
 
     // ── CloudFront ────────────────────────────────────────────────────
@@ -193,7 +207,10 @@ function handler(event) {
       },
       additionalBehaviors: {
         '/api/*': {
-          origin: new origins.FunctionUrlOrigin(apiUrl),
+          // The secret header proves a request came through CloudFront (the API checks it).
+          origin: new origins.FunctionUrlOrigin(apiUrl, {
+            customHeaders: { 'x-origin-verify': ssm.StringParameter.valueForStringParameter(this, originSecretName) },
+          }),
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
           allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
           // The API sets its own Cache-Control where caching is safe (e.g. the catalog).
