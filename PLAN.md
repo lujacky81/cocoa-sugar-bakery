@@ -226,6 +226,9 @@ Never paste tokens, secrets or keys into chat or commit them to the code. They g
      - Domain: cocoasugarbakery.com, bought at Cloudflare; DNS stays there. The certificate covers the bare domain and www. It was requested with the AWS CLI and validated by two CNAME records in Cloudflare, which must stay so it renews automatically. Its ARN is in `infra/lib/site-stack.ts`.
      - Cloudflare has CNAMEs for `@` and `www` pointing to the prod CloudFront address, set to "DNS only". Proxying was decided against for now: it would break the per-visitor admin sign-in limit and could be bypassed via the CloudFront address unless both are fixed in code first.
      - www and plain http both forward to https://cocoasugarbakery.com, keeping the path and query.
+     - Square Online was unpublished on 2026-12-11. "Text us" still loads and sends on the new domain (checked on mobile data). The item channel stays active, so the site still shows its items.
+     - Square offers no way to forward cocoasugarbakery.square.site to another domain; unpublishing was the chosen option.
+     - On the owner's computer, Square's widget script (`messages-plugin.js`, 0.5 MB from Square's CDN) took 40–50 s to download. It was instant on mobile data and from elsewhere, so this is local to that network or browser, not the site.
    - Before unpublishing the Square Online site, confirm "Text us" doesn't depend on it being published: test the widget once with it unpublished.
    - Then unpublish it, or point it to the new site.
 
