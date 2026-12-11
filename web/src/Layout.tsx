@@ -1,4 +1,5 @@
 import { Link, Outlet } from 'react-router'
+import logo from './assets/logo.png'
 import { useCart } from './lib/cart.ts'
 
 export default function Layout() {
@@ -6,22 +7,23 @@ export default function Layout() {
   return (
     <div className="flex min-h-screen flex-col font-sans antialiased">
       <header className="border-b border-olive-dark/30">
-        <nav className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-          <Link to="/" className="text-2xl font-bold tracking-tight text-maroon">
-            Cocoa Sugar
+        <nav className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2 sm:px-6">
+          <Link to="/" aria-label="Cocoa Sugar Bakery home" className="shrink-0">
+            {/* The image has transparent space around the lettering; the size allows for it. */}
+            <img src={logo} alt="Cocoa Sugar Bakery" width={1356} height={468} className="h-11 w-auto sm:h-16" />
           </Link>
-          <div className="flex items-center gap-6">
-          <Link to="/shop" className="text-sm font-medium uppercase tracking-wide hover:text-maroon-dark">
+          <div className="flex items-center gap-3 sm:gap-6">
+          <Link to="/shop" className="whitespace-nowrap text-sm font-medium uppercase tracking-normal hover:text-maroon-dark sm:tracking-wide">
             Shop
           </Link>
-          <Link to="/cart" className="text-sm font-medium uppercase tracking-wide hover:text-maroon-dark">
+          <Link to="/cart" className="whitespace-nowrap text-sm font-medium uppercase tracking-normal hover:text-maroon-dark sm:tracking-wide">
             Cart{count > 0 && <span className="ml-1 rounded-full bg-maroon px-2 py-0.5 text-xs text-cream">{count}</span>}
           </Link>
           <a
             href="https://www.instagram.com/thechocolateedrop"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-sm font-medium uppercase tracking-wide hover:text-maroon-dark"
+            className="whitespace-nowrap text-sm font-medium uppercase tracking-normal hover:text-maroon-dark sm:tracking-wide"
           >
             Follow us
           </a>
