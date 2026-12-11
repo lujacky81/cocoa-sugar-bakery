@@ -15,6 +15,7 @@ import {
 import { getCatalog, getRawCatalog } from './catalog.ts'
 import { initialPickupLocationIds, stage } from './config.ts'
 import { verifyPassword } from './password.ts'
+import { availablePickupSlots } from './pickup.ts'
 import { getSecret, type SecretName } from './secrets.ts'
 import { getSettings, saveSettings, settingsSchema, VersionConflictError } from './settings.ts'
 import { getSquare } from './square.ts'
@@ -42,6 +43,16 @@ export function createApp(deps: Deps = defaultDeps) {
     const catalog = await getCatalog(deps.square, await settings())
     c.header('Cache-Control', 'public, max-age=30')
     return c.json(catalog)
+  })
+
+  // Pickup dates and windows a customer can choose right now at one location (PLAN.md section 5).
+  app.get('/pickup-dates', async (c) => {
+    const id = c.req.query('location')
+    const loc = (await settings()).locations.find((l) => l.squareLocationId === id && l.enabled)
+    if (!loc) return c.json({ error: 'Unknown pickup location' }, 404)
+    // Short cache: slots only change at order deadlines, and checkout checks the slot again anyway.
+    c.header('Cache-Control', 'public, max-age=30')
+    return c.json({ locationId: loc.squareLocationId, timeZone: loc.timeZone, slots: availablePickupSlots(loc, new Date()) })
   })
 
   // ── Admin ───────────────────────────────────────────────────────────

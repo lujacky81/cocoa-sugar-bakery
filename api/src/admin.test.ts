@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- loose JSON in tests */
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Square, SquareClient } from 'square'
 import { createApp } from './app.ts'
 import { clientIp, createSessionToken, MAX_FAILS_PER_IP, MAX_FAILS_TOTAL, SESSION_SECONDS, verifySessionToken } from './auth.ts'
@@ -231,5 +231,28 @@ describe('public catalog with settings', () => {
     expect(catalog.locations.map((l: { id: string }) => l.id)).toEqual([COPPELL])
     expect(catalog.locations[0].instructions).toMatch(/^Upon arrival park anywhere/)
     expect(catalog.featuredItemIds).toEqual(['ITEM_CC'])
+  })
+})
+
+describe('pickup dates route', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('lists the slots for an enabled location', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-12T02:15:00Z')) // Fri 12/11/2026 8:15 PM Central
+    const res = await app.request(`/api/pickup-dates?location=${COPPELL}`)
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as any
+    expect(body.timeZone).toBe('America/Chicago')
+    expect(body.slots[0]).toMatchObject({ date: '2026-12-19', start: '12:00', end: '13:00', pickupAt: '2026-12-19T18:00:00.000Z' })
+  })
+
+  it('rejects unknown or disabled locations', async () => {
+    const settings = defaultSettings([COPPELL, LAKE])
+    settings.locations[1].enabled = false
+    store.settings = { ...settings, version: 1 }
+    expect((await app.request('/api/pickup-dates?location=NOPE')).status).toBe(404)
+    expect((await app.request('/api/pickup-dates')).status).toBe(404)
+    expect((await app.request(`/api/pickup-dates?location=${LAKE}`)).status).toBe(404)
   })
 })

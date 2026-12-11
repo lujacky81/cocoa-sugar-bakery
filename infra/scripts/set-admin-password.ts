@@ -15,7 +15,7 @@ import { PutParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { fromIni } from '@aws-sdk/credential-providers';
 import { hashPassword } from '../../api/src/password.ts';
 
-const MIN_LENGTH = 20;
+const MIN_LENGTH = 15;
 const stage = process.argv[2];
 if (stage !== 'dev' && stage !== 'prod') {
   console.error('Usage: npm run admin:password -- <dev|prod>');

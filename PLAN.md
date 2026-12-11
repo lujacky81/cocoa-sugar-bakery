@@ -160,7 +160,7 @@ Never paste tokens, secrets or keys into chat or commit them to the code. They g
 - **B. Square Developer:**
   - Application created; the sandbox and production tokens are on its Credentials page.
   - *Phase 2:* add test items in the sandbox test account.
-- **C. Admin password:** generate 20+ random characters in a password manager. It's entered in Phase 3; only its hash is stored.
+- **C. Admin password:** use at least 15 characters (a password manager can generate one). It's entered in Phase 3; only its hash is stored.
 - **D. GitHub:** `https://github.com/lujacky81/cocoa-sugar-bakery` (SHA-1 object format).
 - **E. Optional, can wait until launch:** a domain name.
 
@@ -191,6 +191,7 @@ Never paste tokens, secrets or keys into chat or commit them to the code. They g
      - Saving checks a version number, so two people editing at once can't silently overwrite each other.
      - `GET /api/catalog` now includes each location's pickup instructions and the featured items, so `GET /api/locations` wasn't needed.
 4. **Pickup logic:** the section 5 code with its Vitest tests, and `GET /api/pickup-dates`.
+   - *Notes from building it:* `api/src/pickup.ts`. Deadlines are checked to the minute, so a cutoff of 11:59 PM accepts orders until midnight. With a lead time of 0, windows that have already started today aren't offered. `isSlotAvailable` is the check checkout will repeat. The product page shows the next pickup and its order-by time for the chosen location.
 5. **Cart and checkout:**
    - Cart, location and date selection, `POST /api/checkout`, payment links and the confirmation page.
    - Test it end to end in the Square sandbox.

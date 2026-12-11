@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import LocationPicker from '../components/LocationPicker.tsx'
+import NextPickup from '../components/NextPickup.tsx'
 import ProductImage from '../components/ProductImage.tsx'
 import { LoadError, Loading } from '../components/Status.tsx'
 import { formatPrice, formatPriceRange, shortLocationName, useCatalog, type Item, type Location, type ModifierList } from '../lib/catalog.ts'
@@ -89,6 +90,7 @@ function ProductDetail({ item, locations }: { item: Item; locations: Location[] 
         )}
 
         <LocationPicker locations={sellingLocations} value={locationId} onChange={setLocationId} />
+        <NextPickup locationId={locationId} />
 
         <fieldset>
           <legend className="mb-2 text-sm font-semibold">Size</legend>
