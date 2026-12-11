@@ -41,6 +41,46 @@ export function isoDuration(minutes: number): string {
   return minutes % 60 === 0 ? `PT${minutes / 60}H` : `PT${minutes}M`
 }
 
+/** Square's limit for a payment link's payment note. */
+const PAYMENT_NOTE_MAX = 500
+
+/** "Sat, Dec 19, 12:00 PM – 1:00 PM" in the location's time zone. */
+export function formatPickupWindow(pickupAt: string, durationMinutes: number, timeZone: string): string {
+  const start = new Date(pickupAt)
+  const end = new Date(start.getTime() + durationMinutes * 60_000)
+  const day = start.toLocaleDateString('en-US', { timeZone, weekday: 'short', month: 'short', day: 'numeric' })
+  const time = (d: Date) => d.toLocaleTimeString('en-US', { timeZone, hour: 'numeric', minute: '2-digit' })
+  return durationMinutes ? `${day}, ${time(start)} – ${time(end)}` : `${day}, ${time(start)}`
+}
+
+/** Multi-line instructions as one line: "info:\nName\nCar color" → "info: Name; Car color". */
+function oneLine(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .reduce((out, line) => (!out ? line : /[:.!?;,]$/.test(out) ? `${out} ${line}` : `${out}; ${line}`), '')
+}
+
+/**
+ * The pickup details for Square's payment note, which Square copies into the buyer's confirmation,
+ * so customers have the when, where and how in their inbox. Capped at Square's 500 characters.
+ */
+export function pickupPaymentNote(order: Square.Order, catalog: Catalog, loc: LocationSettings): string {
+  const pickup = order.fulfillments?.[0]?.pickupDetails
+  const place = catalog.locations.find((l) => l.id === order.locationId)
+  const when = pickup?.pickupAt ? formatPickupWindow(pickup.pickupAt, durationMinutes(pickup.pickupWindowDuration), loc.timeZone) : ''
+  const where = place ? [place.name, ...place.addressLines].join(', ') : ''
+  const note = [`PICKUP: ${when} at ${where}.`, oneLine(loc.instructions)].filter(Boolean).join(' ')
+  return note.length <= PAYMENT_NOTE_MAX ? note : `${note.slice(0, PAYMENT_NOTE_MAX - 1).trimEnd()}…`
+}
+
+/** Minutes in a Square duration such as "PT1H" or "PT90M" (0 if unset). */
+export function durationMinutes(iso: string | null | undefined): number {
+  const m = /^PT(?:(\d+)H)?(?:(\d+)M)?$/.exec(iso ?? '')
+  return m ? Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0) : 0
+}
+
 /**
  * Check a cart against the current catalog, availability and pickup rules, and build the Square order.
  * Prices are never taken from the browser: Square prices the order from the catalog IDs.
@@ -51,6 +91,9 @@ export function buildOrder(req: CheckoutRequest, catalog: Catalog, loc: Location
   }
   const slot = isSlotAvailable(loc, req.slot.date, req.slot.start, now)
   if (!slot) throw new CheckoutError('That pickup time is no longer available. Please choose another.', 409)
+  // On every item too: item notes show in the POS, on kitchen tickets and on receipts.
+  const placeName = catalog.locations.find((l) => l.id === req.locationId)!.name
+  const itemNote = `Pickup ${formatPickupWindow(slot.pickupAt, slot.durationMinutes, loc.timeZone)} · ${placeName}`
 
   const lineItems: Square.OrderLineItem[] = req.items.map((line) => {
     const item = catalog.items.find((i) => i.variations.some((v) => v.id === line.variationId))
@@ -78,6 +121,7 @@ export function buildOrder(req: CheckoutRequest, catalog: Catalog, loc: Location
     return {
       catalogObjectId: variation.id,
       quantity: String(line.quantity),
+      note: itemNote,
       modifiers: line.modifierIds.length ? line.modifierIds.map((m) => ({ catalogObjectId: m, quantity: '1' })) : undefined,
     }
   })

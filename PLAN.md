@@ -214,6 +214,10 @@ Never paste tokens, secrets or keys into chat or commit them to the code. They g
      - The real account has 3 locations. "Apartment Pickup" (Coppell) and "Lake Worth Pickup" offer pickup; the Fort Worth location stays off the site.
      - Locations are shown by their city (Coppell, Lake Worth) rather than their Square names.
      - Sizes priced at the register (variable pricing) are left off the site, since they have no price to charge.
+   - *Found in the real-order test:*
+     - Orders show correctly in the Dashboard. But Square sends no "new order" email to the business, and its receipt has no pickup details: those emails come from Square Online, which these orders skip.
+     - Quick fix (decided: no custom emails for now): every item gets a note like "Pickup Sat, Dec 19, 12:00 PM – 1:00 PM · Coppell", and the payment link's payment note holds the day, time, address and instructions (Square copies it to the payment and, per its docs, the buyer's confirmation). To confirm with one real order.
+     - For the business alert, try Square Dashboard → Payment Links → Settings → General. If neither is enough, the fallback is our own emails (Square webhook + Amazon SES) with the domain in Phase 7.
 7. **Launch:**
    - Connect the domain to CloudFront, with a free ACM certificate in us-east-1.
    - Before unpublishing the Square Online site, confirm "Text us" doesn't depend on it being published: test the widget once with it unpublished.

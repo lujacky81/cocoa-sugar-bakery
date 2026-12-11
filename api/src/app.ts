@@ -14,7 +14,7 @@ import {
   verifySessionToken,
 } from './auth.ts'
 import { getCatalog, getRawCatalog, locationLabel } from './catalog.ts'
-import { buildOrder, CheckoutError, checkoutSchema, redirectUrl, type OrderSummary } from './checkout.ts'
+import { buildOrder, CheckoutError, checkoutSchema, durationMinutes, pickupPaymentNote, redirectUrl, type OrderSummary } from './checkout.ts'
 import { initialPickupLocationIds, siteUrls, stage } from './config.ts'
 import { verifyPassword } from './password.ts'
 import { availablePickupSlots } from './pickup.ts'
@@ -64,9 +64,10 @@ export function createApp(deps: Deps = defaultDeps) {
     const req = parsed.data
     const current = await settings()
     const catalog = await getCatalog(deps.square, current)
+    const locSettings = current.locations.find((l) => l.squareLocationId === req.locationId)
     let order: Square.Order
     try {
-      order = buildOrder(req, catalog, current.locations.find((l) => l.squareLocationId === req.locationId), new Date())
+      order = buildOrder(req, catalog, locSettings, new Date())
     } catch (err) {
       if (err instanceof CheckoutError) return c.json({ error: err.message }, err.status)
       throw err
@@ -76,6 +77,7 @@ export function createApp(deps: Deps = defaultDeps) {
       const res = await square.checkout.paymentLinks.create({
         idempotencyKey: randomUUID(),
         order,
+        paymentNote: pickupPaymentNote(order, catalog, locSettings!),
         checkoutOptions: { redirectUrl: redirectUrl(c.req.header('origin'), siteUrls), askForShippingAddress: false },
       })
       const url = res.paymentLink?.url
@@ -108,14 +110,13 @@ export function createApp(deps: Deps = defaultDeps) {
     const loc = catalog.locations.find((l) => l.id === order.locationId)
     const pickup = order.fulfillments?.find((f) => f.type === 'PICKUP')?.pickupDetails
     const cents = (m?: Square.Money) => Number(m?.amount ?? 0)
-    const duration = /^PT(?:(\d+)H)?(?:(\d+)M)?$/.exec(pickup?.pickupWindowDuration ?? '')
     const summary: OrderSummary = {
       id: order.id ?? orderId,
       paid: (order.tenders?.length ?? 0) > 0 || order.state === 'COMPLETED',
       state: order.state ?? 'UNKNOWN',
       location: loc ? { id: loc.id, name: loc.name, addressLines: loc.addressLines, instructions: loc.instructions } : null,
       pickupAt: pickup?.pickupAt ?? null,
-      durationMinutes: duration ? Number(duration[1] ?? 0) * 60 + Number(duration[2] ?? 0) : 0,
+      durationMinutes: durationMinutes(pickup?.pickupWindowDuration),
       timeZone: current.locations.find((l) => l.squareLocationId === order.locationId)?.timeZone ?? 'America/Chicago',
       items: (order.lineItems ?? []).map((li) => ({
         name: li.name ?? 'Item',

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Square, SquareClient } from 'square'
 import { createApp } from './app.ts'
 import { normalizeCatalog } from './catalog.ts'
-import { buildOrder, CheckoutError, isoDuration, redirectUrl, type CheckoutRequest } from './checkout.ts'
+import { buildOrder, CheckoutError, durationMinutes, isoDuration, pickupPaymentNote, redirectUrl, type CheckoutRequest } from './checkout.ts'
 import { fromLocal } from './pickup.ts'
 import { clearSettingsCache, defaultSettings } from './settings.ts'
 import { MemoryStore } from './store.ts'
@@ -56,8 +56,8 @@ const objects: Square.CatalogObject[] = [
   },
 ]
 const locations: Square.Location[] = [
-  { id: COPPELL, name: 'Cocoa Sugar Bakery - Coppell', status: 'ACTIVE' },
-  { id: LAKE, name: 'Cocoa Sugar Bakery - Lake Worth', status: 'ACTIVE' },
+  { id: COPPELL, name: 'Apartment Pickup', status: 'ACTIVE', address: { addressLine1: '3333 Bleecker St', locality: 'Coppell', administrativeDistrictLevel1: 'TX', postalCode: '75019' } },
+  { id: LAKE, name: 'Lake Worth Pickup', status: 'ACTIVE', address: { locality: 'Lake Worth' } },
 ]
 const settings = defaultSettings([COPPELL, LAKE])
 const catalog = normalizeCatalog({ objects, locations, inventory: new Map() }, [COPPELL, LAKE])
@@ -83,12 +83,32 @@ function expectError(fn: () => unknown, status: number, message: RegExp) {
   throw new Error('expected a CheckoutError')
 }
 
+describe('pickupPaymentNote', () => {
+  it('gives when, where and the instructions on one line', () => {
+    const order = buildOrder(cart(), catalog, coppell, NOW)
+    const note = pickupPaymentNote(order, catalog, { ...coppell, instructions: 'Text us with:\nName on the order\nColor of your car\n\nWe will bring it out!' })
+    expect(note).toMatch(/^PICKUP: Sat, Dec 19, 12:00 PM – 1:00 PM at Coppell, 3333 Bleecker St, Coppell, TX 75019\. Text/)
+    expect(note).toMatch(/Text us with: Name on the order; Color of your car; We will bring it out!$/)
+  })
+
+  it('stays within Square\'s 500 characters', () => {
+    const order = buildOrder(cart(), catalog, coppell, NOW)
+    const note = pickupPaymentNote(order, catalog, { ...coppell, instructions: 'x'.repeat(900) })
+    expect(note.length).toBe(500)
+    expect(note.endsWith('…')).toBe(true)
+  })
+
+  it('reads Square durations', () => {
+    expect([durationMinutes('PT1H'), durationMinutes('PT90M'), durationMinutes('PT1H30M'), durationMinutes(undefined)]).toEqual([60, 90, 90, 0])
+  })
+})
+
 describe('buildOrder', () => {
   it('builds a Square pickup order from catalog IDs only (no prices)', () => {
     const order = buildOrder(cart(), catalog, coppell, NOW)
     expect(order).toEqual({
       locationId: COPPELL,
-      lineItems: [{ catalogObjectId: 'V_CC12', quantity: '2', modifiers: [{ catalogObjectId: 'M_WALNUT', quantity: '1' }] }],
+      lineItems: [{ catalogObjectId: 'V_CC12', quantity: '2', note: 'Pickup Sat, Dec 19, 12:00 PM – 1:00 PM · Coppell', modifiers: [{ catalogObjectId: 'M_WALNUT', quantity: '1' }] }],
       fulfillments: [
         {
           type: 'PICKUP',
@@ -189,6 +209,7 @@ describe('checkout and order routes', () => {
     expect(created).toHaveLength(1)
     expect(created[0].idempotencyKey).toMatch(/^[0-9a-f-]{36}$/)
     expect(created[0].order.lineItems[0].catalogObjectId).toBe('V_CC12')
+    expect(created[0].paymentNote).toMatch(/^PICKUP: Sat, Dec 19, 12:00 PM – 1:00 PM at Coppell, /)
     expect(created[0].checkoutOptions.redirectUrl).toBe('http://localhost:5173/order/confirmation')
   })
 
