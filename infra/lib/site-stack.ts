@@ -1,5 +1,6 @@
 import * as path from 'node:path';
 import * as cdk from 'aws-cdk-lib';
+import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
@@ -48,7 +49,20 @@ const ONLINE_CHANNEL_ID: Record<Stage, string> = {
  */
 const SITE_URLS: Record<Stage, string[]> = {
   dev: ['https://d3vrlm7pa2hdbo.cloudfront.net', 'http://localhost:5173'],
-  prod: ['https://d3a0z7dte6ycwh.cloudfront.net'],
+  prod: ['https://cocoasugarbakery.com', 'https://www.cocoasugarbakery.com', 'https://d3a0z7dte6ycwh.cloudfront.net'],
+};
+
+/**
+ * The site's own domain. DNS is at Cloudflare (records set to "DNS only"), so the certificate is made
+ * outside the stack: requested with `aws acm request-certificate` in us-east-1, validated by the
+ * CNAME records ACM gave, then its ARN is listed here. www sends visitors to the bare domain.
+ */
+const SITE_DOMAIN: Record<Stage, { names: string[]; certificateArn: string } | undefined> = {
+  dev: undefined,
+  prod: {
+    names: ['cocoasugarbakery.com', 'www.cocoasugarbakery.com'],
+    certificateArn: 'arn:aws:acm:us-east-1:142457533458:certificate/43dafd2a-759f-48ed-b47a-4d8316927c52',
+  },
 };
 
 /**
@@ -135,11 +149,24 @@ export class SiteStack extends cdk.Stack {
 
     // ── CloudFront ────────────────────────────────────────────────────
     // Single-page app: any path without a file extension (e.g. /shop, /product/x) serves index.html.
+    // www.<domain> gets a permanent redirect to the bare domain, keeping the path and query.
     const spaRewrite = new cloudfront.Function(this, 'SpaRewrite', {
       runtime: cloudfront.FunctionRuntime.JS_2_0,
       code: cloudfront.FunctionCode.fromInline(`
 function handler(event) {
   var request = event.request;
+  var host = request.headers.host ? request.headers.host.value : '';
+  if (host.indexOf('www.') === 0) {
+    var qs = Object.keys(request.querystring).map(function (k) {
+      var q = request.querystring[k];
+      return q.multiValue ? q.multiValue.map(function (m) { return k + '=' + m.value; }).join('&') : k + '=' + q.value;
+    }).join('&');
+    return {
+      statusCode: 301,
+      statusDescription: 'Moved Permanently',
+      headers: { location: { value: 'https://' + host.slice(4) + request.uri + (qs ? '?' + qs : '') } },
+    };
+  }
   var lastSegment = request.uri.split('/').pop();
   if (lastSegment.indexOf('.') === -1) {
     request.uri = '/index.html';
@@ -150,6 +177,10 @@ function handler(event) {
 
     const distribution = new cloudfront.Distribution(this, 'Distribution', {
       comment: `Cocoa Sugar Bakery (${stage})`,
+      ...(SITE_DOMAIN[stage] && {
+        domainNames: SITE_DOMAIN[stage].names,
+        certificate: acm.Certificate.fromCertificateArn(this, 'SiteCertificate', SITE_DOMAIN[stage].certificateArn),
+      }),
       defaultRootObject: 'index.html',
       priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
       defaultBehavior: {
@@ -210,6 +241,10 @@ function handler(event) {
     });
 
     new cdk.CfnOutput(this, 'SiteUrl', { value: `https://${distribution.distributionDomainName}` });
+    if (SITE_DOMAIN[stage]) {
+      // In Cloudflare: a CNAME for each domain name pointing here, set to "DNS only".
+      new cdk.CfnOutput(this, 'DnsTarget', { value: distribution.distributionDomainName });
+    }
     new cdk.CfnOutput(this, 'TableName', { value: table.tableName });
     new cdk.CfnOutput(this, 'ApiFunctionName', { value: apiFunction.functionName });
   }
