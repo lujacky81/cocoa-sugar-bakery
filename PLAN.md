@@ -176,6 +176,10 @@ Never paste tokens, secrets or keys into chat or commit them to the code. They g
    - The secrets script, and the Square sandbox token stored in SSM.
    - `GET /api/catalog`.
    - The shop, categories, search, sort and product page, read from the Square **sandbox**, with location availability and sold-out status.
+   - *Notes from building it:*
+     - Sold out comes from Square stock counts (variations that track inventory, 0 in stock at a location) and from the "sold out" toggle. The toggle can't be set through the API, so the sandbox test uses stock counts.
+     - Pickup location IDs are set per stage in `infra/lib/site-stack.ts` until Phase 3 moves them into the admin settings.
+     - Items aren't filtered by Square Online channel yet. Phase 6 decides this against the real catalog (`ONLINE_CHANNEL_ID`).
 3. **Admin:**
    - The DynamoDB table.
    - Password login (hash check, signed session cookie, rate limiting on failed logins, log out).

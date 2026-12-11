@@ -4,15 +4,20 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "cdk": "cdk"
+    "cdk": "cdk",
+    "secret:set": "tsx scripts/set-secret.ts",
+    "seed:sandbox": "tsx scripts/seed-sandbox.ts"
   },
   "dependencies": {
     "aws-cdk-lib": "^2.278.0",
     "constructs": "^10.8.1"
   },
   "devDependencies": {
+    "@aws-sdk/client-ssm": "^3.1189.0",
+    "@aws-sdk/credential-providers": "^3.1189.0",
     "@types/node": "^26.6.12",
     "aws-cdk": "^2.1150.0",
+    "square": "^46.1.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }

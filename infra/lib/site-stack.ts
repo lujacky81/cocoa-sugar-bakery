@@ -7,6 +7,7 @@ import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
+import * as ssm from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
 
 export type Stage = 'dev' | 'prod';
@@ -16,6 +17,16 @@ interface SiteStackProps extends cdk.StackProps {
 }
 
 const repoRoot = path.join(import.meta.dirname, '..', '..');
+
+/**
+ * Square location IDs offered for pickup, in display order (Coppell, Lake Worth).
+ * dev = the Square sandbox locations made by `npm run seed:sandbox`; prod is filled in during Phase 6.
+ * Phase 3 moves this into the admin settings.
+ */
+const PICKUP_LOCATION_IDS: Record<Stage, string[]> = {
+  dev: ['LSJQDXXVFFCAT', 'L8MPS7YN6GQKW'],
+  prod: [],
+};
 
 /**
  * The whole site:
@@ -50,6 +61,7 @@ export class SiteStack extends cdk.Stack {
       timeout: cdk.Duration.seconds(15),
       environment: {
         STAGE: stage,
+        PICKUP_LOCATION_IDS: PICKUP_LOCATION_IDS[stage].join(','),
         NODE_OPTIONS: '--enable-source-maps',
       },
       bundling: {
@@ -66,6 +78,11 @@ export class SiteStack extends cdk.Stack {
         removalPolicy: cdk.RemovalPolicy.DESTROY,
       }),
     });
+
+    // Secrets are stored with `npm run secret:set` (never in code); the API reads them at runtime.
+    ssm.StringParameter.fromSecureStringParameterAttributes(this, 'SquareTokenParam', {
+      parameterName: `/cocoa-sugar-bakery/${stage}/square-access-token`,
+    }).grantRead(apiFunction);
 
     // Public URL; CloudFront sits in front of it. All checks (admin login, Square signatures,
     // pickup rules) happen inside the API. See PLAN.md section 9 for the planned origin header.

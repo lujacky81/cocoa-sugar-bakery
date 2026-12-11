@@ -1,29 +1,37 @@
-import { useEffect, useState } from 'react'
-
-type ApiStatus = 'checking' | 'ok' | 'down'
+import { Link } from 'react-router'
+import ProductCard from '../components/ProductCard.tsx'
+import { useCatalog } from '../lib/catalog.ts'
 
 export default function Home() {
-  const [api, setApi] = useState<ApiStatus>('checking')
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((res) => setApi(res.ok ? 'ok' : 'down'))
-      .catch(() => setApi('down'))
-  }, [])
+  const state = useCatalog()
+  // Featured items are chosen in the admin page (Phase 3); until then, show the first few.
+  const featured = state.status === 'ready' ? state.catalog.items.slice(0, 4) : []
 
   return (
-    <section className="mx-auto flex max-w-5xl flex-col items-center gap-6 px-6 py-24 text-center">
-      <h1 className="text-5xl font-bold tracking-tight text-maroon">Cocoa Sugar Bakery</h1>
-      <p className="max-w-md text-lg text-olive-muted">
-        Our new website is on its way. Online ordering for pickup in Coppell and Lake Worth is
-        coming soon.
-      </p>
-      <span className="rounded-full bg-accent px-6 py-3 font-semibold text-white opacity-60">
-        Order now (coming soon)
-      </span>
-      <p className="text-xs text-olive-muted" data-testid="api-status">
-        API: {api}
-      </p>
-    </section>
+    <>
+      <section className="mx-auto flex max-w-5xl flex-col items-center gap-6 px-6 py-20 text-center">
+        <h1 className="text-5xl font-bold tracking-tight text-maroon">Cocoa Sugar Bakery</h1>
+        <p className="max-w-md text-lg text-olive-muted">
+          Handmade cookies and brownies, for pickup in Coppell and Lake Worth.
+        </p>
+        <Link
+          to="/shop"
+          className="rounded-full bg-accent px-6 py-3 font-semibold text-white transition hover:opacity-90"
+        >
+          Order now
+        </Link>
+      </section>
+
+      {featured.length > 0 && (
+        <section className="mx-auto max-w-5xl px-6 pb-16">
+          <h2 className="mb-6 text-2xl font-bold text-maroon">Featured</h2>
+          <div className="grid grid-cols-2 gap-6 sm:grid-cols-4">
+            {featured.map((item) => (
+              <ProductCard key={item.id} item={item} />
+            ))}
+          </div>
+        </section>
+      )}
+    </>
   )
 }

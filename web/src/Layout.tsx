@@ -8,6 +8,10 @@ export default function Layout() {
           <Link to="/" className="text-2xl font-bold tracking-tight text-maroon">
             Cocoa Sugar
           </Link>
+          <div className="flex items-center gap-6">
+          <Link to="/shop" className="text-sm font-medium uppercase tracking-wide hover:text-maroon-dark">
+            Shop
+          </Link>
           <a
             href="https://www.instagram.com/thechocolateedrop"
             target="_blank"
@@ -16,6 +20,7 @@ export default function Layout() {
           >
             Follow us
           </a>
+          </div>
         </nav>
       </header>
 

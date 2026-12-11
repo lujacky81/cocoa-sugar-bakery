@@ -13,7 +13,9 @@
     "test": "npm test -w api",
     "synth:dev": "npm run cdk -w infra -- synth -c stage=dev --profile cocoa",
     "diff:dev": "npm run cdk -w infra -- diff -c stage=dev --profile cocoa",
-    "deploy:dev": "npm run build && npm run cdk -w infra -- deploy -c stage=dev --profile cocoa"
+    "deploy:dev": "npm run build && npm run cdk -w infra -- deploy -c stage=dev --profile cocoa",
+    "secret:set": "npm run secret:set -w infra --",
+    "seed:sandbox": "npm run seed:sandbox -w infra"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

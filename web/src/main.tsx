@@ -5,12 +5,16 @@ import './index.css'
 import Layout from './Layout.tsx'
 import Home from './pages/Home.tsx'
 import NotFound from './pages/NotFound.tsx'
+import Product from './pages/Product.tsx'
+import Shop from './pages/Shop.tsx'
 
 const router = createBrowserRouter([
   {
     element: <Layout />,
     children: [
       { path: '/', element: <Home /> },
+      { path: '/shop', element: <Shop /> },
+      { path: '/product/:slug', element: <Product /> },
       { path: '*', element: <NotFound /> },
     ],
   },

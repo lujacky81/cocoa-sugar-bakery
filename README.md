@@ -34,4 +34,13 @@ npm run diff:dev     # show what would change
 npm run deploy:dev   # build and deploy the dev stack
 ```
 
-Secrets (the Square tokens and the admin password hash) are never committed. They live in AWS SSM Parameter Store; see PLAN.md.
+## Secrets and test data
+
+Secrets (the Square tokens and the admin password hash) are never committed. They live in AWS SSM Parameter Store as `/cocoa-sugar-bakery/<stage>/<name>`.
+
+```powershell
+npm run secret:set -- dev square-access-token   # prompts for the value; nothing shows on screen
+npm run seed:sandbox                             # adds test locations and products to the Square sandbox (safe to re-run)
+```
+
+`dev` uses the Square **sandbox**; only `prod` uses the real store. The local API (`npm run dev:api`) uses the `cocoa` profile to read the dev token.
