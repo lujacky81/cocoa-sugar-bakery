@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Square, SquareClient } from 'square'
 import { createApp } from './app.ts'
 import { normalizeCatalog } from './catalog.ts'
-import { buildOrder, CheckoutError, durationMinutes, isoDuration, pickupPaymentNote, redirectUrl, type CheckoutRequest } from './checkout.ts'
+import { buildOrder, CheckoutError, durationMinutes, flowText, isoDuration, pickupPaymentNote, redirectUrl, type CheckoutRequest } from './checkout.ts'
 import { fromLocal } from './pickup.ts'
 import { clearSettingsCache, defaultSettings } from './settings.ts'
 import { MemoryStore } from './store.ts'
@@ -84,12 +84,18 @@ function expectError(fn: () => unknown, status: number, message: RegExp) {
 }
 
 describe('pickupPaymentNote', () => {
-  it('gives the time, address and instructions as separate paragraphs', () => {
+  it('reads as one paragraph: time, address, then the instructions', () => {
     const order = buildOrder(cart(), catalog, coppell, NOW)
     const note = pickupPaymentNote(order, catalog, { ...coppell, instructions: '  Text us with:\nName on the order \nColor of your car\n\n\n\nWe will bring it out!\n' })
-    expect(note).toBe(
-      'PICKUP: Sat, Dec 19, 12:00 PM – 1:00 PM\n\n3333 Bleecker St, Coppell, TX 75019\n\nText us with:\nName on the order\nColor of your car\n\nWe will bring it out!',
+    expect(note).toBe('PICKUP: Sat, Dec 19, 12:00 PM – 1:00 PM at 3333 Bleecker St, Coppell, TX 75019. Text us with: Name on the order, Color of your car. We will bring it out!')
+  })
+
+  it('turns the real instructions into tidy sentences', () => {
+    expect(flowText(coppell.instructions)).toBe(
+      'Upon arrival park anywhere on the street and text/call 469-844-8113 with the following info: Name on the order, Color of your car, Brand of your car. We will bring your order to you!',
     )
+    expect(flowText('Find Suite 207.\nText us when here')).toBe('Find Suite 207. Text us when here')
+    expect(flowText('')).toBe('')
   })
 
   it('stays within Square\'s 500 characters', () => {
@@ -109,7 +115,7 @@ describe('buildOrder', () => {
     const order = buildOrder(cart(), catalog, coppell, NOW)
     expect(order).toEqual({
       locationId: COPPELL,
-      lineItems: [{ catalogObjectId: 'V_CC12', quantity: '2', note: 'Pickup Sat, Dec 19, 12:00 PM – 1:00 PM · Coppell', modifiers: [{ catalogObjectId: 'M_WALNUT', quantity: '1' }] }],
+      lineItems: [{ catalogObjectId: 'V_CC12', quantity: '2', modifiers: [{ catalogObjectId: 'M_WALNUT', quantity: '1' }] }],
       fulfillments: [
         {
           type: 'PICKUP',
@@ -210,7 +216,7 @@ describe('checkout and order routes', () => {
     expect(created).toHaveLength(1)
     expect(created[0].idempotencyKey).toMatch(/^[0-9a-f-]{36}$/)
     expect(created[0].order.lineItems[0].catalogObjectId).toBe('V_CC12')
-    expect(created[0].paymentNote).toMatch(/^PICKUP: Sat, Dec 19, 12:00 PM – 1:00 PM\n\n3333 Bleecker St, Coppell, TX 75019\n\n/)
+    expect(created[0].paymentNote).toMatch(/^PICKUP: Sat, Dec 19, 12:00 PM – 1:00 PM at 3333 Bleecker St, Coppell, TX 75019\. Upon arrival/)
     expect(created[0].checkoutOptions.redirectUrl).toBe('http://localhost:5173/order/confirmation')
   })
 

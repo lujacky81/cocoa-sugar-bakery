@@ -53,28 +53,36 @@ export function formatPickupWindow(pickupAt: string, durationMinutes: number, ti
   return durationMinutes ? `${day}, ${time(start)} – ${time(end)}` : `${day}, ${time(start)}`
 }
 
-/** Instructions with their own line breaks kept: lines trimmed, at most one blank line in a row. */
-function tidyLines(text: string): string {
-  return text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
+/**
+ * Instructions as one paragraph, since Square's receipt email drops line breaks.
+ * Lines in a list become a comma list; a blank line ends a sentence:
+ * "info:\nName\nCar color\n\nWe will bring it!" → "info: Name, Car color. We will bring it!"
+ */
+export function flowText(text: string): string {
+  const paragraphs = text
+    .split(/\r?\n\s*\r?\n/)
+    .map((p) =>
+      p
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .reduce((out, line) => (!out ? line : /[.!?:,;]$/.test(out) ? `${out} ${line}` : `${out}, ${line}`), ''),
+    )
+    .filter(Boolean)
+  return paragraphs.map((p, i) => (i < paragraphs.length - 1 && !/[.!?]$/.test(p) ? `${p.replace(/[:,;]$/, '')}.` : p)).join(' ')
 }
 
 /**
  * The pickup details for Square's payment note, which Square copies into the buyer's confirmation,
- * so customers have the when, where and how in their inbox: time, address, then the instructions,
- * separated by blank lines. Capped at Square's 500 characters.
+ * so customers have the when, where and how in their inbox. Capped at Square's 500 characters.
  */
 export function pickupPaymentNote(order: Square.Order, catalog: Catalog, loc: LocationSettings): string {
   const pickup = order.fulfillments?.[0]?.pickupDetails
   const place = catalog.locations.find((l) => l.id === order.locationId)
   const when = pickup?.pickupAt ? formatPickupWindow(pickup.pickupAt, durationMinutes(pickup.pickupWindowDuration), loc.timeZone) : ''
-  const where = place?.addressLines.join(', ') ?? ''
-  // Square's receipt email keeps line breaks in the note.
-  const note = [`PICKUP: ${when}`, where, tidyLines(loc.instructions)].filter(Boolean).join('\n\n')
+  const where = place?.addressLines.join(', ')
+  // One paragraph: Square's receipt email shows the note without its line breaks.
+  const note = [`PICKUP: ${when}${where ? ` at ${where}` : ''}.`, flowText(loc.instructions)].filter(Boolean).join(' ')
   return note.length <= PAYMENT_NOTE_MAX ? note : `${note.slice(0, PAYMENT_NOTE_MAX - 1).trimEnd()}…`
 }
 
@@ -94,9 +102,6 @@ export function buildOrder(req: CheckoutRequest, catalog: Catalog, loc: Location
   }
   const slot = isSlotAvailable(loc, req.slot.date, req.slot.start, now)
   if (!slot) throw new CheckoutError('That pickup time is no longer available. Please choose another.', 409)
-  // On every item too: item notes show in the POS, on kitchen tickets and on receipts.
-  const placeName = catalog.locations.find((l) => l.id === req.locationId)!.name
-  const itemNote = `Pickup ${formatPickupWindow(slot.pickupAt, slot.durationMinutes, loc.timeZone)} · ${placeName}`
 
   const lineItems: Square.OrderLineItem[] = req.items.map((line) => {
     const item = catalog.items.find((i) => i.variations.some((v) => v.id === line.variationId))
@@ -124,7 +129,6 @@ export function buildOrder(req: CheckoutRequest, catalog: Catalog, loc: Location
     return {
       catalogObjectId: variation.id,
       quantity: String(line.quantity),
-      note: itemNote,
       modifiers: line.modifierIds.length ? line.modifierIds.map((m) => ({ catalogObjectId: m, quantity: '1' })) : undefined,
     }
   })

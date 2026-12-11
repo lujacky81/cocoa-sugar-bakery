@@ -216,8 +216,8 @@ Never paste tokens, secrets or keys into chat or commit them to the code. They g
      - Sizes priced at the register (variable pricing) are left off the site, since they have no price to charge.
    - *Found in the real-order test:*
      - Orders show correctly in the Dashboard. But Square sends no "new order" email to the business, and its receipt has no pickup details: those emails come from Square Online, which these orders skip.
-     - Quick fix (decided: no custom emails for now): every item gets a note like "Pickup Sat, Dec 19, 12:00 PM – 1:00 PM · Coppell", and the payment link's payment note holds the day, time, address and instructions (Square copies it to the payment and, per its docs, the buyer's confirmation). To confirm with one real order.
-     - Confirmed with a real order: the payment note shows on Square's receipt email, and the item note shows under each item. The note keeps line breaks, so it's laid out as time, address, then the instructions (no location name).
+     - Quick fix (decided: no custom emails for now): the payment link's payment note holds the day, time, address and instructions (Square copies it to the payment and, per its docs, the buyer's confirmation). To confirm with one real order.
+     - Confirmed with real orders: the payment note shows on Square's receipt email, but the email drops line breaks. So the note is one paragraph: "PICKUP: <day, window> at <address>. <instructions>", with list lines in the instructions joined by commas. No per-item pickup note (the user found it unnecessary).
      - Business alert: Square's "Square Payment Links" email arrives for every website order, about 10 minutes after payment. It shows the amount and customer, not the items or pickup time. (Its footer mentions the Daily Summary Email only as an alternative.)
      - Fallback if more is ever needed: our own emails (Square webhook + Amazon SES) with the domain in Phase 7.
 7. **Launch:**
